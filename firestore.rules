@@ -13,7 +13,10 @@ service cloud.firestore {
           'johannpaulreblando@gmail.com',
           'paulvincentlaguardia@gmail.com',
           'danielvn2012@gmail.com',
-          'carloslouieconde@gmail.com'
+          'carloslouieconde@gmail.com',
+          'raevenvega965@gmail.com',
+          'nathanleodl@gmail.com',
+          'jmlyninsong10@gmail.com'
         ]
       );
     }
@@ -36,7 +39,17 @@ service cloud.firestore {
         request.auth.uid == userId &&
         request.resource.data.role == resource.data.role
       );
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() &&
+        resource.data.get('role', 'student') != 'admin' &&
+        !(resource.data.get('email', '') in [
+          'johannpaulreblando@gmail.com',
+          'paulvincentlaguardia@gmail.com',
+          'danielvn2012@gmail.com',
+          'carloslouieconde@gmail.com',
+          'raevenvega965@gmail.com',
+          'nathanleodl@gmail.com',
+          'jmlyninsong10@gmail.com'
+        ]);
     }
 
     // Admins can read/write all student records; students can read/write only their own

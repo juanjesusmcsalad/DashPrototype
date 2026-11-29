@@ -28,7 +28,16 @@ export const ADMIN_EMAILS = [
   'paulvincentlaguardia@gmail.com',
   'danielvn2012@gmail.com',
   'carloslouieconde@gmail.com',
+  'raevenvega965@gmail.com',
+  'nathanleodl@gmail.com',
+  'jmlyninsong10@gmail.com',
 ]
+
+export function isAdminAccount(account) {
+  if (!account) return false
+  const cleanEmail = String(account.email || '').trim().toLowerCase()
+  return account.role === 'admin' || ADMIN_EMAILS.includes(cleanEmail)
+}
 
 const DEFAULT_DEMO_USERS = [
   {
@@ -63,6 +72,30 @@ const DEFAULT_DEMO_USERS = [
     role: 'admin',
     section: 'Admin',
   },
+  {
+    uid: 'admin-raeven',
+    name: 'Raeven Vega',
+    email: 'raevenvega965@gmail.com',
+    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
+    role: 'admin',
+    section: 'Admin',
+  },
+  {
+    uid: 'admin-nathan',
+    name: 'Nathan Leo',
+    email: 'nathanleodl@gmail.com',
+    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
+    role: 'admin',
+    section: 'Admin',
+  },
+  {
+    uid: 'admin-jmlyn',
+    name: 'Jmlyn Insong',
+    email: 'jmlyninsong10@gmail.com',
+    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
+    role: 'admin',
+    section: 'Admin',
+  },
 ]
 
 function readDemoUsers() {
@@ -71,8 +104,15 @@ function readDemoUsers() {
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed) && parsed.length > 0) {
-        const merged = [...parsed]
         let changed = false
+        const merged = parsed.map((u) => {
+          const emailLower = (u.email || '').toLowerCase()
+          if (ADMIN_EMAILS.includes(emailLower) && u.role !== 'admin') {
+            changed = true
+            return { ...u, role: 'admin', section: 'Admin' }
+          }
+          return u
+        })
         for (const admin of DEFAULT_DEMO_USERS) {
           const exists = merged.some(
             (u) => u.email?.toLowerCase() === admin.email.toLowerCase()
@@ -226,22 +266,26 @@ export async function signUpStudent({ name, email, password, section, staySigned
   if (!cleanEmail) throw new Error('Please enter a valid email address.')
   if (password.length < 6) throw new Error('Password must be at least 6 characters.')
 
+  const isAllowlistedAdmin = ADMIN_EMAILS.includes(cleanEmail)
+
   if (!isFirebaseConfigured || !auth || !db) {
     const users = readDemoUsers()
     if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
       throw new Error('An account with this email already exists.')
     }
-    const uid = `student-${Date.now()}`
+    const uid = `${isAllowlistedAdmin ? 'admin' : 'student'}-${Date.now()}`
     const newUser = {
       uid,
       name: cleanName,
       email: cleanEmail,
       password,
-      role: 'student',
-      section: safeSection,
+      role: isAllowlistedAdmin ? 'admin' : 'student',
+      section: isAllowlistedAdmin ? 'Admin' : safeSection,
     }
     writeDemoUsers([...users, newUser])
-    ensureDemoStudentRecord(uid, newUser)
+    if (!isAllowlistedAdmin) {
+      ensureDemoStudentRecord(uid, newUser)
+    }
     const sessionUser = {
       uid: newUser.uid,
       name: newUser.name,
@@ -265,18 +309,20 @@ export async function signUpStudent({ name, email, password, section, staySigned
     uid: cred.user.uid,
     name: cleanName,
     email: cleanEmail,
-    role: 'student',
+    role: isAllowlistedAdmin ? 'admin' : 'student',
     school: 'NU MOA • CT Senior High',
-    section: safeSection,
+    section: isAllowlistedAdmin ? 'Admin' : safeSection,
     createdAt: new Date().toISOString(),
   }
 
-  const school = await fetchRemoteSchoolConfig()
   await setDoc(doc(db, 'users', cred.user.uid), userProfile)
-  await setDoc(
-    doc(db, 'students', cred.user.uid),
-    buildInitialStudentRecord(cred.user.uid, userProfile, school)
-  )
+  if (!isAllowlistedAdmin) {
+    const school = await fetchRemoteSchoolConfig()
+    await setDoc(
+      doc(db, 'students', cred.user.uid),
+      buildInitialStudentRecord(cred.user.uid, userProfile, school)
+    )
+  }
 
   return userProfile
 }
@@ -390,14 +436,24 @@ export async function deleteUserAccount(uid) {
 
   if (!isFirebaseConfigured || !db) {
     const users = readDemoUsers()
+    const target = users.find((u) => u.uid === uid)
+    if (isAdminAccount(target)) {
+      throw new Error('Administrator accounts cannot be deleted.')
+    }
     const nextUsers = users.filter((u) => u.uid !== uid)
     writeDemoUsers(nextUsers)
     await deleteStudentRecord(uid)
     return
   }
 
+  const userRef = doc(db, 'users', uid)
+  const userSnap = await getDoc(userRef)
+  if (userSnap.exists() && isAdminAccount(userSnap.data())) {
+    throw new Error('Administrator accounts cannot be deleted.')
+  }
+
   await Promise.all([
-    deleteDoc(doc(db, 'users', uid)),
+    deleteDoc(userRef),
     deleteStudentRecord(uid),
   ])
 }

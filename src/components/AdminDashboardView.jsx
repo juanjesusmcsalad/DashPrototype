@@ -4,6 +4,7 @@ import { isFirebaseConfigured } from '../firebase'
 import {
   ALLOWED_SECTIONS,
   deleteUserAccount,
+  isAdminAccount,
   sendPasswordResetForEmail,
   subscribeToAllUserAccounts,
   updateUserMetadata,
@@ -482,6 +483,10 @@ export default function AdminDashboardView({
 
   const handleDeleteAccount = async (acc) => {
     if (!acc || acc.uid === currentUser.uid) return
+    if (isAdminAccount(acc)) {
+      setSaveMessage('Error: Administrator accounts cannot be deleted.')
+      return
+    }
     const confirmed = window.confirm(
       `Delete account for ${acc.name} (${acc.email})? This removes their profile and student records from the portal.`
     )
@@ -991,14 +996,20 @@ export default function AdminDashboardView({
                       >
                         {copiedId === acc.uid ? 'Copied!' : 'Copy'}
                       </button>
-                      {acc.uid !== currentUser.uid && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAccount(acc)}
-                          className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 dark:border-rose-800 dark:text-rose-300"
-                        >
-                          Delete
-                        </button>
+                      {isAdminAccount(acc) ? (
+                        <span className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:text-slate-500">
+                          Protected
+                        </span>
+                      ) : (
+                        acc.uid !== currentUser.uid && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAccount(acc)}
+                            className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 dark:border-rose-800 dark:text-rose-300"
+                          >
+                            Delete
+                          </button>
+                        )
                       )}
                     </div>
                   </div>
@@ -1078,14 +1089,20 @@ export default function AdminDashboardView({
                             >
                               {copiedId === acc.uid ? 'Copied!' : 'Copy'}
                             </button>
-                            {acc.uid !== currentUser.uid && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteAccount(acc)}
-                                className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
-                              >
-                                Delete
-                              </button>
+                            {isAdminAccount(acc) ? (
+                              <span className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-400 dark:border-slate-700 dark:text-slate-500">
+                                Protected
+                              </span>
+                            ) : (
+                              acc.uid !== currentUser.uid && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteAccount(acc)}
+                                  className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                                >
+                                  Delete
+                                </button>
+                              )
                             )}
                           </div>
                         </td>
