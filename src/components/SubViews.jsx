@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  downloadStudentCsv,
   formatTaskDueDate,
   getMergedRecommendations,
 } from '../utils/academicHelpers'
@@ -42,18 +41,11 @@ export function AcademicProgressView({ data, searchQuery }) {
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Track official subject grades, completion progress, and export your summary report.
+            Track official subject grades, completion progress, and print your summary report.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => downloadStudentCsv(data)}
-            className="rounded-xl border border-[#35408e]/30 bg-white px-3.5 py-2 text-xs font-bold text-[#35408e] shadow-sm hover:bg-[#eef0fb] dark:border-slate-700 dark:bg-[#181e38] dark:text-[#ffd41c] dark:hover:bg-[#232b52]"
-          >
-            Export CSV
-          </button>
           <button
             type="button"
             onClick={() => window.print()}
@@ -472,7 +464,7 @@ export function ScheduleView({ data }) {
       </div>
       {data.schedule.length === 0 ? (
         <div className={`${CARD} p-6 text-center text-xs text-slate-500 dark:text-slate-400`}>
-          No class schedule configured yet. Your administrator can set up your section timetable.
+          No class schedule configured yet. Your administrator can set up the class timetable.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -522,12 +514,6 @@ export function ProfileView({ data }) {
           <div>
             <p className="text-xs text-slate-400">School</p>
             <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">{student.school}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-400">Section</p>
-            <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
-              {student.section || '12SHS2510'}
-            </p>
           </div>
           <div>
             <p className="text-xs text-slate-400">Email</p>

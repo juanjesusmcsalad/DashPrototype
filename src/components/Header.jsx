@@ -4,13 +4,13 @@ import ThemeToggle from './ThemeToggle'
 
 const STUDENT_PAGES = [
   { tab: 'dashboard', label: 'Dashboard', keywords: 'home overview summary' },
-  { tab: 'academic-progress', label: 'Academic Progress', keywords: 'grades subjects report csv' },
+  { tab: 'academic-progress', label: 'Academic Progress', keywords: 'grades subjects report' },
   { tab: 'tasks', label: 'Tasks', keywords: 'assignments homework todo due date pending' },
   { tab: 'performance-insights', label: 'Performance Insights', keywords: 'recommendations notes strongest focus' },
   { tab: 'engagement-analytics', label: 'Engagement Analytics', keywords: 'attendance study hours weekly' },
   { tab: 'announcements', label: 'Announcements', keywords: 'notices updates news' },
   { tab: 'schedule', label: 'Class Schedule', keywords: 'timetable classes days time' },
-  { tab: 'profile', label: 'Student Profile', keywords: 'account email section school' },
+  { tab: 'profile', label: 'Student Profile', keywords: 'account email school' },
 ]
 
 export default function Header({
@@ -48,7 +48,7 @@ export default function Header({
           id: `page-${page.tab}`,
           type: 'Page',
           title: page.label,
-          subtitle: 'Open section',
+          subtitle: 'Open page',
           tab: page.tab,
         })
       }
@@ -254,7 +254,7 @@ export default function Header({
           <div className="hidden leading-tight sm:block">
             <p className="text-xs font-bold text-slate-900 sm:text-sm dark:text-slate-100">{student.name}</p>
             <p className="text-[10px] font-medium tracking-wide text-slate-500 uppercase dark:text-slate-400">
-              {student.section ? `${student.section} • ${student.school}` : student.school}
+              {student.school}
             </p>
           </div>
         </button>

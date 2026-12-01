@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { ALLOWED_SUBJECTS } from '../data/defaultStudentData'
 import { isFirebaseConfigured } from '../firebase'
 import {
-  ALLOWED_SECTIONS,
   deleteUserAccount,
   isAdminAccount,
   refreshAllUserAccounts,
@@ -87,7 +86,6 @@ export default function AdminDashboardView({
   const [accounts, setAccounts] = useState([])
   const [schoolConfig, setSchoolConfig] = useState(() => readSchoolConfig())
   const [selectedId, setSelectedId] = useState('')
-  const [sectionFilter, setSectionFilter] = useState('ALL')
   const [sortBy, setSortBy] = useState('name')
   const [studentSearch, setStudentSearch] = useState('')
   const [hideAdmins, setHideAdmins] = useState(false)
@@ -101,16 +99,12 @@ export default function AdminDashboardView({
   const [bulkTaskTitle, setBulkTaskTitle] = useState('')
   const [bulkTaskSubject, setBulkTaskSubject] = useState(ALLOWED_SUBJECTS[1].shortName)
   const [bulkTaskDueDate, setBulkTaskDueDate] = useState('')
-  const [bulkTaskTarget, setBulkTaskTarget] = useState('ALL')
-  const [schedSection, setSchedSection] = useState(ALLOWED_SECTIONS[0])
   const [schedDay, setSchedDay] = useState('Monday')
   const [schedSubject, setSchedSubject] = useState(ALLOWED_SUBJECTS[0].name)
   const [schedTime, setSchedTime] = useState('08:00 AM - 09:30 AM')
   const [announcementTitle, setAnnouncementTitle] = useState('')
   const [announcementBody, setAnnouncementBody] = useState('')
-  const [announcementTarget, setAnnouncementTarget] = useState('ALL')
   const [sharedNoteText, setSharedNoteText] = useState('')
-  const [sharedNoteTarget, setSharedNoteTarget] = useState('ALL')
   const [saveMessage, setSaveMessage] = useState('')
 
   useEffect(() => {
@@ -133,20 +127,16 @@ export default function AdminDashboardView({
 
   const filteredStudents = students
     .filter((entry) => {
-      const sec = entry.student?.section || '12SHS2510'
-      const matchesSection = sectionFilter === 'ALL' || sec === sectionFilter
       const matchesGlobalQuery =
         !query ||
         entry.student?.name?.toLowerCase().includes(query) ||
-        entry.student?.email?.toLowerCase().includes(query) ||
-        sec.toLowerCase().includes(query)
+        entry.student?.email?.toLowerCase().includes(query)
       const matchesLocalQuery =
         !studentQuery ||
         entry.student?.name?.toLowerCase().includes(studentQuery) ||
         entry.student?.email?.toLowerCase().includes(studentQuery) ||
-        entry.student?.studentNumber?.toLowerCase().includes(studentQuery) ||
-        sec.toLowerCase().includes(studentQuery)
-      return matchesSection && matchesGlobalQuery && matchesLocalQuery
+        entry.student?.studentNumber?.toLowerCase().includes(studentQuery)
+      return matchesGlobalQuery && matchesLocalQuery
     })
     .sort((a, b) => {
       if (sortBy === 'grade-asc') return computeAverage(a.subjects) - computeAverage(b.subjects)
@@ -160,21 +150,15 @@ export default function AdminDashboardView({
   const filteredAccounts = accounts
     .filter((acc) => {
       if (hideAdmins && isAdminAccount(acc)) return false
-      const sec = acc.section || (isAdminAccount(acc) ? 'Admin' : '12SHS2510')
-      const matchesSection = sectionFilter === 'ALL' || sec === sectionFilter
       const matchesQuery =
         !query ||
         acc.name?.toLowerCase().includes(query) ||
         acc.email?.toLowerCase().includes(query) ||
-        sec.toLowerCase().includes(query) ||
         acc.role?.toLowerCase().includes(query)
-      return matchesSection && matchesQuery
+      return matchesQuery
     })
     .sort((a, b) => {
       const getVal = (acc) => {
-        if (accountSort.key === 'section') {
-          return acc.section || (isAdminAccount(acc) ? 'Admin' : '12SHS2510')
-        }
         if (accountSort.key === 'role') return acc.role || 'student'
         if (accountSort.key === 'email') return acc.email || ''
         return acc.name || ''
@@ -205,11 +189,6 @@ export default function AdminDashboardView({
         )
       : 0
 
-  const sectionCounts = ALLOWED_SECTIONS.map((sec) => ({
-    section: sec,
-    count: students.filter((s) => (s.student?.section || '12SHS2510') === sec).length,
-  }))
-
   const runAdminAction = async (fn, successMsg) => {
     try {
       await fn()
@@ -226,7 +205,6 @@ export default function AdminDashboardView({
         try {
           await updateUserMetadata(studentId, {
             name: payload.student.name,
-            section: payload.student.section,
           })
         } catch {
           // Ignore if owner-only Firestore rules block cross-user metadata writes.
@@ -300,28 +278,22 @@ export default function AdminDashboardView({
   const handleBroadcastNote = async (e) => {
     e.preventDefault()
     if (!sharedNoteText.trim()) return
-    const tag = sharedNoteTarget === 'ALL' ? 'All Sections' : sharedNoteTarget
     const newNote = {
       id: `note-${Date.now()}`,
       text: sharedNoteText.trim(),
-      category: tag,
+      category: 'Class Note',
       priority: 'Normal',
-      tag,
+      tag: 'Class Note',
     }
     const nextSchool = {
       ...schoolConfig,
       notes: [newNote, ...(schoolConfig.notes || [])],
     }
-    await runAdminAction(
-      async () => {
-        await saveSchoolConfig(nextSchool)
-        setSchoolConfig(nextSchool)
-        setSharedNoteText('')
-      },
-      sharedNoteTarget === 'ALL'
-        ? 'Shared note posted for all students (including future sign-ups)!'
-        : `Class note posted for section ${sharedNoteTarget}!`
-    )
+    await runAdminAction(async () => {
+      await saveSchoolConfig(nextSchool)
+      setSchoolConfig(nextSchool)
+      setSharedNoteText('')
+    }, 'Shared note posted for all students (including future sign-ups)!')
   }
 
   const handleDeleteSharedNote = async (noteId) => {
@@ -337,20 +309,13 @@ export default function AdminDashboardView({
 
   const handleBulkAssignTask = async (e) => {
     e.preventDefault()
-    if (!bulkTaskTitle.trim()) return
-
-    const targets =
-      bulkTaskTarget === 'ALL'
-        ? students
-        : students.filter((s) => (s.student?.section || '12SHS2510') === bulkTaskTarget)
-
-    if (targets.length === 0) return
+    if (!bulkTaskTitle.trim() || students.length === 0) return
 
     const baseId = Date.now()
     const titleText = bulkTaskTitle.trim()
     await runAdminAction(async () => {
       await Promise.all(
-        targets.map((entry, idx) =>
+        students.map((entry, idx) =>
           updateStudentFields(entry.id, {
             tasks: [
               {
@@ -367,7 +332,7 @@ export default function AdminDashboardView({
       )
       setBulkTaskTitle('')
       setBulkTaskDueDate('')
-    }, `Assigned "${titleText}" to ${targets.length} student${targets.length === 1 ? '' : 's'} (${bulkTaskTarget === 'ALL' ? 'All Sections' : bulkTaskTarget}).`)
+    }, `Assigned "${titleText}" to ${students.length} student${students.length === 1 ? '' : 's'}.`)
   }
 
   const handleAddScheduleSlot = async (e) => {
@@ -381,71 +346,39 @@ export default function AdminDashboardView({
       time: schedTime.trim(),
     }
 
-    const sectionsToUpdate = schedSection === 'ALL' ? ALLOWED_SECTIONS : [schedSection]
-    const nextSchedules = { ...schoolConfig.schedules }
-    sectionsToUpdate.forEach((sec) => {
-      nextSchedules[sec] = [...(nextSchedules[sec] || []), newSlot]
-    })
-    const nextSchool = { ...schoolConfig, schedules: nextSchedules }
+    const nextSchedule = [...(schoolConfig.schedule || []), newSlot]
+    const nextSchool = { ...schoolConfig, schedule: nextSchedule }
 
-    const targets =
-      schedSection === 'ALL'
-        ? students
-        : students.filter((s) => (s.student?.section || '12SHS2510') === schedSection)
-
-    await runAdminAction(
-      async () => {
-        await saveSchoolConfig(nextSchool)
-        setSchoolConfig(nextSchool)
-        await Promise.all(
-          targets.map((entry) =>
-            updateStudentFields(entry.id, {
-              schedule: nextSchedules[entry.student?.section || '12SHS2510'] || [],
-            })
-          )
-        )
-      },
-      `Added ${schedSubject} (${schedDay}) to ${
-        schedSection === 'ALL' ? 'all sections' : schedSection
-      }.`
-    )
-  }
-
-  const handleRemoveScheduleSlot = async (targetSection, slotId) => {
-    const nextSlots = (schoolConfig.schedules[targetSection] || []).filter(
-      (item) => item.id !== slotId
-    )
-    const nextSchool = {
-      ...schoolConfig,
-      schedules: { ...schoolConfig.schedules, [targetSection]: nextSlots },
-    }
-    const targets = students.filter(
-      (s) => (s.student?.section || '12SHS2510') === targetSection
-    )
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
       await Promise.all(
-        targets.map((entry) => updateStudentFields(entry.id, { schedule: nextSlots }))
+        students.map((entry) => updateStudentFields(entry.id, { schedule: nextSchedule }))
       )
-    }, `Removed schedule entry from ${targetSection}.`)
+    }, `Added ${schedSubject} (${schedDay}) to the class schedule.`)
   }
 
-  const handleClearSectionSchedule = async (targetSection) => {
-    const nextSchool = {
-      ...schoolConfig,
-      schedules: { ...schoolConfig.schedules, [targetSection]: [] },
-    }
-    const targets = students.filter(
-      (s) => (s.student?.section || '12SHS2510') === targetSection
-    )
+  const handleRemoveScheduleSlot = async (slotId) => {
+    const nextSlots = (schoolConfig.schedule || []).filter((item) => item.id !== slotId)
+    const nextSchool = { ...schoolConfig, schedule: nextSlots }
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
       await Promise.all(
-        targets.map((entry) => updateStudentFields(entry.id, { schedule: [] }))
+        students.map((entry) => updateStudentFields(entry.id, { schedule: nextSlots }))
       )
-    }, `Cleared schedule for ${targetSection}.`)
+    }, 'Removed schedule entry.')
+  }
+
+  const handleClearSchedule = async () => {
+    const nextSchool = { ...schoolConfig, schedule: [] }
+    await runAdminAction(async () => {
+      await saveSchoolConfig(nextSchool)
+      setSchoolConfig(nextSchool)
+      await Promise.all(
+        students.map((entry) => updateStudentFields(entry.id, { schedule: [] }))
+      )
+    }, 'Cleared class schedule.')
   }
 
   const handleBroadcastAnnouncement = async (e) => {
@@ -461,7 +394,7 @@ export default function AdminDashboardView({
       }),
       author: currentUser.name || 'NU MOA CT Admin',
       body: announcementBody.trim(),
-      tag: announcementTarget === 'ALL' ? 'All Sections' : announcementTarget,
+      tag: 'Class Notice',
     }
 
     const nextSchool = {
@@ -469,16 +402,11 @@ export default function AdminDashboardView({
       announcements: [newAnn, ...(schoolConfig.announcements || [])],
     }
 
-    const targets =
-      announcementTarget === 'ALL'
-        ? students
-        : students.filter((s) => (s.student?.section || '12SHS2510') === announcementTarget)
-
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
       await Promise.all(
-        targets.map((entry) =>
+        students.map((entry) =>
           updateStudentFields(entry.id, {
             announcements: [newAnn, ...(entry.announcements || [])],
           })
@@ -486,7 +414,7 @@ export default function AdminDashboardView({
       )
       setAnnouncementTitle('')
       setAnnouncementBody('')
-    }, announcementTarget === 'ALL' ? 'Announcement published to all students!' : `Announcement published to section ${announcementTarget}!`)
+    }, 'Announcement published to all students!')
   }
 
   const handleDeleteAnnouncement = async (annId) => {
@@ -588,47 +516,25 @@ export default function AdminDashboardView({
     )
   }
 
-  const renderSectionFilterPills = () => (
-    <div className="flex flex-wrap gap-1.5 rounded-full bg-white p-1 shadow-sm ring-1 ring-slate-100 dark:bg-[#181e38] dark:ring-slate-700">
-      {['ALL', ...ALLOWED_SECTIONS].map((sec) => (
-        <button
-          key={sec}
-          type="button"
-          onClick={() => setSectionFilter(sec)}
-          className={`rounded-full px-3.5 py-1 text-xs font-bold transition-all duration-200 ease-out ${
-            sectionFilter === sec
-              ? 'bg-gradient-to-r from-[#424fa6] to-[#20275e] text-white shadow-sm dark:from-[#ffd41c] dark:to-[#f2b800] dark:text-[#232b66]'
-              : 'text-slate-600 hover:-translate-y-0.5 hover:bg-gradient-to-r hover:from-[#eef0fb] hover:to-[#e2e7fb] hover:text-[#35408e] dark:text-slate-300 dark:hover:from-white/10 dark:hover:to-white/5'
-          }`}
-        >
-          {sec === 'ALL' ? 'All Sections' : sec}
-        </button>
-      ))}
-    </div>
-  )
-
   const renderTabContent = () => {
     switch (activeTab) {
       case 'students':
         return (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white">Manage Students</h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Bulk-assign tasks to whole sections or step through students to edit grades and tasks.
-                </p>
-              </div>
-              {renderSectionFilterPills()}
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 dark:text-white">Manage Students</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Bulk-assign tasks to all students or step through students to edit grades and tasks.
+              </p>
             </div>
 
-            {/* Bulk Assign Task to Section / All Students */}
+            {/* Bulk Assign Task to All Students */}
             <form
               onSubmit={handleBulkAssignTask}
               className={`${CARD} grid grid-cols-1 gap-2.5 p-4 md:grid-cols-12`}
             >
               <div className="flex items-center text-xs font-bold text-[#35408e] md:col-span-12 dark:text-[#ffd41c]">
-                Assign Task to Multiple Students (12SHS2510 / 12SHS2509)
+                Assign Task to All Students ({students.length})
               </div>
               <input
                 type="text"
@@ -636,12 +542,12 @@ export default function AdminDashboardView({
                 value={bulkTaskTitle}
                 onChange={(e) => setBulkTaskTitle(e.target.value)}
                 placeholder="e.g. Submit Chapter 3 Revised Draft"
-                className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#35408e] md:col-span-4 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
+                className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#35408e] md:col-span-5 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
               />
               <select
                 value={bulkTaskSubject}
                 onChange={(e) => setBulkTaskSubject(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#35408e] md:col-span-2 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#35408e] md:col-span-3 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
               >
                 {ALLOWED_SUBJECTS.map((s) => (
                   <option key={s.id} value={s.shortName}>
@@ -656,18 +562,6 @@ export default function AdminDashboardView({
                 onChange={(e) => setBulkTaskDueDate(e.target.value)}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#35408e] md:col-span-2 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
               />
-              <select
-                value={bulkTaskTarget}
-                onChange={(e) => setBulkTaskTarget(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[#35408e] md:col-span-2 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
-              >
-                <option value="ALL">All Students ({students.length})</option>
-                {ALLOWED_SECTIONS.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec} Only
-                  </option>
-                ))}
-              </select>
               <button
                 type="submit"
                 className="rounded-xl bg-[#ffd41c] px-4 py-2 text-xs font-bold text-[#232b66] hover:brightness-95 md:col-span-2"
@@ -676,13 +570,13 @@ export default function AdminDashboardView({
               </button>
             </form>
 
-            {/* Broadcast Class / All-Sections Note */}
+            {/* Broadcast Class Note */}
             <div className={`${CARD} space-y-3 p-4`}>
               <form onSubmit={handleBroadcastNote} className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
                 <div className="flex items-center justify-between text-xs font-bold text-[#35408e] md:col-span-12 dark:text-[#ffd41c]">
-                  <span>Post Note to All Students or Specific Section</span>
+                  <span>Post Note to All Students</span>
                   <span className="text-[11px] font-medium text-slate-400">
-                    New sign-ups automatically inherit notes matching their section
+                    New sign-ups automatically inherit class notes
                   </span>
                 </div>
                 <input
@@ -691,20 +585,8 @@ export default function AdminDashboardView({
                   value={sharedNoteText}
                   onChange={(e) => setSharedNoteText(e.target.value)}
                   placeholder="e.g. Bring scientific calculators for Finite Mathematics tomorrow."
-                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#35408e] md:col-span-8 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#35408e] md:col-span-10 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
                 />
-                <select
-                  value={sharedNoteTarget}
-                  onChange={(e) => setSharedNoteTarget(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[#35408e] md:col-span-2 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
-                >
-                  <option value="ALL">All Sections</option>
-                  {ALLOWED_SECTIONS.map((sec) => (
-                    <option key={sec} value={sec}>
-                      {sec} Only
-                    </option>
-                  ))}
-                </select>
                 <button
                   type="submit"
                   className="rounded-xl bg-[#35408e] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#262f6d] md:col-span-2 dark:bg-[#ffd41c] dark:text-[#232b66]"
@@ -824,8 +706,7 @@ export default function AdminDashboardView({
                               isSelected ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
-                            {entry.student?.section || '12SHS2510'} • {entry.student?.attendanceRate ?? 0}% att •{' '}
-                            {pendingTasks} pending
+                            {entry.student?.attendanceRate ?? 0}% att • {pendingTasks} pending
                           </p>
                         </div>
                         <span
@@ -873,8 +754,7 @@ export default function AdminDashboardView({
         )
 
       case 'schedule': {
-        const previewSection = schedSection === 'ALL' ? ALLOWED_SECTIONS[0] : schedSection
-        const currentSlots = schoolConfig.schedules?.[previewSection] || []
+        const currentSlots = schoolConfig.schedule || []
 
         return (
           <div className="space-y-6">
@@ -883,7 +763,7 @@ export default function AdminDashboardView({
                 Configure Class Schedule
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Add or remove class timetable slots for sections 12SHS2510 and 12SHS2509.
+                Add or remove weekly class timetable slots.
               </p>
             </div>
 
@@ -895,24 +775,6 @@ export default function AdminDashboardView({
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   Add Schedule Slot
                 </h2>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Target Section
-                  </label>
-                  <select
-                    value={schedSection}
-                    onChange={(e) => setSchedSection(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
-                  >
-                    {ALLOWED_SECTIONS.map((sec) => (
-                      <option key={sec} value={sec}>
-                        {sec}
-                      </option>
-                    ))}
-                    <option value="ALL">Both Sections (12SHS2510 &amp; 12SHS2509)</option>
-                  </select>
-                </div>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -974,26 +836,26 @@ export default function AdminDashboardView({
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                      {previewSection} Timetable ({currentSlots.length} slots)
+                      Class Timetable ({currentSlots.length} slots)
                     </h2>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Switch target section on the left to preview or edit each section.
+                      Synced automatically to all students&apos; Schedule views.
                     </p>
                   </div>
                   {currentSlots.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => handleClearSectionSchedule(previewSection)}
+                      onClick={handleClearSchedule}
                       className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
                     >
-                      Clear {previewSection}
+                      Clear Schedule
                     </button>
                   )}
                 </div>
 
                 {currentSlots.length === 0 ? (
                   <p className="rounded-xl bg-[#f5f6fb] p-6 text-center text-xs text-slate-500 dark:bg-[#11162b] dark:text-slate-400">
-                    No schedule slots configured for {previewSection} yet.
+                    No schedule slots configured yet.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1022,7 +884,7 @@ export default function AdminDashboardView({
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleRemoveScheduleSlot(previewSection, slot.id)}
+                          onClick={() => handleRemoveScheduleSlot(slot.id)}
                           aria-label="Remove slot"
                           className="rounded-lg px-2 py-0.5 text-xs font-bold text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50"
                         >
@@ -1045,7 +907,7 @@ export default function AdminDashboardView({
               <div>
                 <h1 className="text-xl font-bold text-slate-900 dark:text-white">User Credentials</h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  View registered emails, sections, roles, and passwords across all accounts.
+                  View registered emails, roles, and passwords across all accounts.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1080,7 +942,6 @@ export default function AdminDashboardView({
                 >
                   <span>{hideAdmins ? 'Admins Hidden' : 'Hide Admins'}</span>
                 </button>
-                {renderSectionFilterPills()}
               </div>
             </div>
 
@@ -1097,7 +958,6 @@ export default function AdminDashboardView({
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { key: 'name', label: 'Name' },
-                  { key: 'section', label: 'Section' },
                   { key: 'role', label: 'Role' },
                   { key: 'email', label: 'Email' },
                 ].map((col) => {
@@ -1130,20 +990,15 @@ export default function AdminDashboardView({
                         <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{acc.name}</p>
                         <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">{acc.email}</p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="rounded-full bg-[#eef0fb] px-2 py-0.5 text-[10px] font-bold text-[#35408e] dark:bg-[#232b52] dark:text-[#ffd41c]">
-                          {acc.section || '12SHS2510'}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${
-                            acc.role === 'admin'
-                              ? 'bg-[#ffd41c] text-[#232b66]'
-                              : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
-                          }`}
-                        >
-                          {acc.role}
-                        </span>
-                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${
+                          acc.role === 'admin'
+                            ? 'bg-[#ffd41c] text-[#232b66]'
+                            : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {acc.role}
+                      </span>
                     </div>
 
                     <div className="text-[11px]">
@@ -1209,7 +1064,6 @@ export default function AdminDashboardView({
                   <tr>
                     {[
                       { key: 'name', label: 'Name' },
-                      { key: 'section', label: 'Section' },
                       { key: 'role', label: 'Role' },
                       { key: 'email', label: 'Email' },
                     ].map((col) => {
@@ -1240,11 +1094,6 @@ export default function AdminDashboardView({
                     return (
                       <tr key={acc.uid} className="hover:bg-[#f5f6fb]/60 dark:hover:bg-white/5">
                         <td className="px-5 py-3.5 font-bold text-slate-900 dark:text-white">{acc.name}</td>
-                        <td className="px-5 py-3.5">
-                          <span className="rounded-full bg-[#eef0fb] px-2.5 py-0.5 font-bold text-[#35408e] dark:bg-[#232b52] dark:text-[#ffd41c]">
-                            {acc.section || '12SHS2510'}
-                          </span>
-                        </td>
                         <td className="px-5 py-3.5">
                           <span
                             className={`rounded-full px-2.5 py-0.5 font-bold capitalize ${
@@ -1327,27 +1176,10 @@ export default function AdminDashboardView({
             <section className={`${CARD} p-5 lg:col-span-5`}>
               <h1 className="text-lg font-bold text-slate-900 dark:text-white">Publish Announcement</h1>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Send updates to all students or a specific section.
+                Send updates and notices to all students.
               </p>
 
               <form onSubmit={handleBroadcastAnnouncement} className="mt-4 space-y-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Target Section
-                  </label>
-                  <select
-                    value={announcementTarget}
-                    onChange={(e) => setAnnouncementTarget(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
-                  >
-                    <option value="ALL">All Sections (12SHS2510 &amp; 12SHS2509)</option>
-                    {ALLOWED_SECTIONS.map((sec) => (
-                      <option key={sec} value={sec}>
-                        {sec} Only
-                      </option>
-                    ))}
-                  </select>
-                </div>
 
                 <input
                   type="text"
@@ -1464,7 +1296,7 @@ export default function AdminDashboardView({
                     Welcome back, {currentUser.name}!
                   </h1>
                   <p className="mt-1 text-xs text-white/85 sm:text-sm">
-                    Manage NU MOA CT sections 12SHS2510 &amp; 12SHS2509, student records, and credentials.
+                    Manage student records, schedules, announcements, and credentials.
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -1505,49 +1337,27 @@ export default function AdminDashboardView({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <section className={`${CARD} p-5 lg:col-span-8`}>
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    Subject Overview {selectedStudent?.student?.name ? `(${selectedStudent.student.name})` : ''}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('students')}
-                    className="text-xs font-semibold text-[#35408e] hover:text-[#242c66] dark:text-[#ffd41c]"
-                  >
-                    Manage students
-                  </button>
-                </div>
-                {selectedStudent ? (
-                  <SubjectBarChart subjects={selectedStudent.subjects || []} />
-                ) : (
-                  <p className="flex h-64 items-center justify-center text-xs text-slate-500 dark:text-slate-400">
-                    No students registered yet.
-                  </p>
-                )}
-              </section>
-
-              <section data-tour="admin-sections" className={`${CARD} space-y-3 p-5 lg:col-span-4`}>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Sections Directory</h2>
-                {sectionCounts.map((sec) => (
-                  <button
-                    key={sec.section}
-                    type="button"
-                    onClick={() => {
-                      setSectionFilter(sec.section)
-                      setActiveTab('students')
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl bg-[#f5f6fb] p-4 text-left transition hover:bg-[#eef0fb] dark:bg-[#11162b] dark:hover:bg-[#1d2444]"
-                  >
-                    <span className="text-xs font-bold text-[#35408e] dark:text-[#ffd41c]">{sec.section}</span>
-                    <span className="rounded-full bg-[#ffd41c] px-2.5 py-0.5 text-[11px] font-bold text-[#232b66]">
-                      {sec.count} student{sec.count === 1 ? '' : 's'}
-                    </span>
-                  </button>
-                ))}
-              </section>
-            </div>
+            <section className={`${CARD} p-5`}>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Subject Overview {selectedStudent?.student?.name ? `(${selectedStudent.student.name})` : ''}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('students')}
+                  className="text-xs font-semibold text-[#35408e] hover:text-[#242c66] dark:text-[#ffd41c]"
+                >
+                  Manage students
+                </button>
+              </div>
+              {selectedStudent ? (
+                <SubjectBarChart subjects={selectedStudent.subjects || []} />
+              ) : (
+                <p className="flex h-64 items-center justify-center text-xs text-slate-500 dark:text-slate-400">
+                  No students registered yet.
+                </p>
+              )}
+            </section>
           </div>
         )
     }
@@ -1561,7 +1371,7 @@ export default function AdminDashboardView({
           id: `nav-${item.id}`,
           type: 'Page',
           title: item.label,
-          subtitle: 'Open admin section',
+          subtitle: 'Open admin page',
           onSelect: () => setActiveTab(item.id),
         })
       }
@@ -1570,17 +1380,15 @@ export default function AdminDashboardView({
     for (const entry of students) {
       const sName = entry.student?.name || ''
       const sEmail = entry.student?.email || ''
-      const sSec = entry.student?.section || ''
       if (
         sName.toLowerCase().includes(query) ||
-        sEmail.toLowerCase().includes(query) ||
-        sSec.toLowerCase().includes(query)
+        sEmail.toLowerCase().includes(query)
       ) {
         adminSearchResults.push({
           id: `stu-${entry.id}`,
           type: 'Student',
           title: sName,
-          subtitle: `${sSec} • ${sEmail}`,
+          subtitle: sEmail,
           onSelect: () => {
             setSelectedId(entry.id)
             setActiveTab('students')
@@ -1626,29 +1434,24 @@ export default function AdminDashboardView({
           id: `note-${note.id}`,
           type: 'Note',
           title: note.text,
-          subtitle: note.tag || 'All Sections',
+          subtitle: note.tag || 'Class Note',
           onSelect: () => setActiveTab('students'),
         })
       }
     }
 
-    for (const sec of ALLOWED_SECTIONS) {
-      for (const slot of schoolConfig.schedules?.[sec] || []) {
-        if (
-          slot.subject?.toLowerCase().includes(query) ||
-          slot.day?.toLowerCase().includes(query)
-        ) {
-          adminSearchResults.push({
-            id: `sch-${sec}-${slot.id}`,
-            type: 'Schedule',
-            title: slot.subject,
-            subtitle: `${sec} • ${slot.day} • ${slot.time}`,
-            onSelect: () => {
-              setSchedSection(sec)
-              setActiveTab('schedule')
-            },
-          })
-        }
+    for (const slot of schoolConfig.schedule || []) {
+      if (
+        slot.subject?.toLowerCase().includes(query) ||
+        slot.day?.toLowerCase().includes(query)
+      ) {
+        adminSearchResults.push({
+          id: `sch-${slot.id}`,
+          type: 'Schedule',
+          title: slot.subject,
+          subtitle: `${slot.day} • ${slot.time}`,
+          onSelect: () => setActiveTab('schedule'),
+        })
       }
     }
   }
@@ -1659,7 +1462,6 @@ export default function AdminDashboardView({
     setSearchFocused(false)
     setSearch('')
     if (item.type === 'Student') {
-      setSectionFilter('ALL')
       setStudentSearch('')
     }
     item.onSelect()

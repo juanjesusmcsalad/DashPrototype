@@ -18,8 +18,6 @@ import {
   fetchRemoteSchoolConfig,
 } from './studentService'
 
-export const ALLOWED_SECTIONS = ['12SHS2510', '12SHS2509']
-
 const DEMO_USERS_KEY = 'dashprototype_demo_users_v4'
 const DEMO_SESSION_KEY = 'dashprototype_demo_session_v4'
 const pendingSignupEmails = new Set()
@@ -48,7 +46,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'johannpaulreblando@gmail.com',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
   {
     uid: 'admin-paul',
@@ -56,7 +53,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'paulvincentlaguardia@gmail.com',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
   {
     uid: 'admin-daniel',
@@ -64,7 +60,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'danielvn2012@gmail.com',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
   {
     uid: 'admin-carlos',
@@ -72,7 +67,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'carloslouieconde@gmail.com',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
   {
     uid: 'admin-raeven',
@@ -80,7 +74,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'raevenvega965@gmail.com',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
   {
     uid: 'admin-nathan',
@@ -88,7 +81,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'nathanleodl@gmail.com',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
   {
     uid: 'admin-jmlyn',
@@ -96,7 +88,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'jmlyninsong10@gmail.com',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
   {
     uid: 'admin-jjgoboy',
@@ -104,7 +95,6 @@ const DEFAULT_DEMO_USERS = [
     email: 'jjgoboy@nu-moa.edu.ph',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
-    section: 'Admin',
   },
 ]
 
@@ -119,7 +109,7 @@ function readDemoUsers() {
           const emailLower = (u.email || '').toLowerCase()
           if (ADMIN_EMAILS.includes(emailLower) && u.role !== 'admin') {
             changed = true
-            return { ...u, role: 'admin', section: 'Admin' }
+            return { ...u, role: 'admin' }
           }
           return u
         })
@@ -181,7 +171,6 @@ async function resolveFirebaseUserProfile(firebaseUser) {
   const isAllowlistedAdmin = ADMIN_EMAILS.includes(cleanEmail)
   let role = isAllowlistedAdmin ? 'admin' : 'student'
   let name = firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Student'
-  let section = isAllowlistedAdmin ? 'Admin' : '12SHS2510'
   let tutorialCompleted = false
 
   if (db) {
@@ -192,10 +181,9 @@ async function resolveFirebaseUserProfile(firebaseUser) {
         const userData = userSnap.data()
         role = userData.role === 'admin' || isAllowlistedAdmin ? 'admin' : 'student'
         name = userData.name || name
-        section = userData.section || section
         tutorialCompleted = Boolean(userData.tutorialCompleted)
         if (isAllowlistedAdmin && userData.role !== 'admin') {
-          await setDoc(userRef, { role: 'admin', section: 'Admin', email: cleanEmail }, { merge: true })
+          await setDoc(userRef, { role: 'admin', email: cleanEmail }, { merge: true })
         }
       } else if (isAllowlistedAdmin) {
         await setDoc(
@@ -205,7 +193,6 @@ async function resolveFirebaseUserProfile(firebaseUser) {
             name,
             email: cleanEmail,
             role: 'admin',
-            section: 'Admin',
           },
           { merge: true }
         )
@@ -232,7 +219,6 @@ async function resolveFirebaseUserProfile(firebaseUser) {
     email: firebaseUser.email,
     name,
     role,
-    section,
     tutorialCompleted,
   }
 }
@@ -290,10 +276,9 @@ export async function refreshAllUserAccounts() {
   }))
 }
 
-export async function signUpStudent({ name, email, password, section, staySignedIn = true }) {
+export async function signUpStudent({ name, email, password, staySignedIn = true }) {
   const cleanEmail = email.trim().toLowerCase()
   const cleanName = name.trim()
-  const safeSection = ALLOWED_SECTIONS.includes(section) ? section : '12SHS2510'
 
   if (!cleanName) throw new Error('Please enter your full name.')
   if (!cleanEmail) throw new Error('Please enter a valid email address.')
@@ -313,7 +298,6 @@ export async function signUpStudent({ name, email, password, section, staySigned
       email: cleanEmail,
       password,
       role: isAllowlistedAdmin ? 'admin' : 'student',
-      section: isAllowlistedAdmin ? 'Admin' : safeSection,
     }
     writeDemoUsers([...users, newUser])
     if (!isAllowlistedAdmin) {
@@ -324,7 +308,6 @@ export async function signUpStudent({ name, email, password, section, staySigned
       name: newUser.name,
       email: newUser.email,
       role: newUser.role,
-      section: newUser.section,
     }
     writeDemoSession(sessionUser, staySignedIn)
     return sessionUser
@@ -346,7 +329,6 @@ export async function signUpStudent({ name, email, password, section, staySigned
       email: cleanEmail,
       role: isAllowlistedAdmin ? 'admin' : 'student',
       school: 'NU MOA • CT Senior High',
-      section: isAllowlistedAdmin ? 'Admin' : safeSection,
       createdAt: new Date().toISOString(),
     }
 
@@ -368,7 +350,6 @@ export async function signUpStudent({ name, email, password, section, staySigned
 export async function signInWithRole({
   email,
   password,
-  section,
   expectedRole = 'student',
   staySignedIn = true,
 }) {
@@ -391,15 +372,11 @@ export async function signInWithRole({
     if (expectedRole === 'student' && match.role === 'admin') {
       throw new Error('Please use the Admin Login tab for administrator accounts.')
     }
-    if (expectedRole === 'student' && match.role === 'student' && section && match.section !== section) {
-      throw new Error(`This account belongs to section ${match.section}, not ${section}.`)
-    }
     const sessionUser = {
       uid: match.uid,
       name: match.name,
       email: match.email,
       role: match.role,
-      section: match.section,
       tutorialCompleted: Boolean(match.tutorialCompleted),
     }
     writeDemoSession(sessionUser, staySignedIn)
@@ -424,17 +401,6 @@ export async function signInWithRole({
   if (expectedRole === 'admin' && profile.role !== 'admin') {
     await signOut(auth)
     throw new Error('This account does not have administrator privileges.')
-  }
-
-  if (
-    expectedRole === 'student' &&
-    profile.role === 'student' &&
-    section &&
-    profile.section &&
-    profile.section !== section
-  ) {
-    await signOut(auth)
-    throw new Error(`This account belongs to section ${profile.section}, not ${section}.`)
   }
 
   return profile

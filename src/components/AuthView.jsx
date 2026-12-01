@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { isFirebaseConfigured } from '../firebase'
-import { ALLOWED_SECTIONS, signInWithRole, signUpStudent } from '../services/authService'
+import { signInWithRole, signUpStudent } from '../services/authService'
 import ThemeToggle from './ThemeToggle'
 
 const AUTH_MODES = ['signin', 'signup', 'admin']
@@ -9,7 +9,6 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
   const [mode, setMode] = useState('signin') // 'signin' | 'signup' | 'admin'
   const [modeDirection, setModeDirection] = useState('forward')
   const [name, setName] = useState('')
-  const [section, setSection] = useState(ALLOWED_SECTIONS[0])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [staySignedIn, setStaySignedIn] = useState(true)
@@ -34,11 +33,11 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
 
     try {
       if (mode === 'signup') {
-        await signUpStudent({ name, email, password, section, staySignedIn })
+        await signUpStudent({ name, email, password, staySignedIn })
       } else if (mode === 'admin') {
         await signInWithRole({ email, password, expectedRole: 'admin', staySignedIn })
       } else {
-        await signInWithRole({ email, password, section, expectedRole: 'student', staySignedIn })
+        await signInWithRole({ email, password, expectedRole: 'student', staySignedIn })
       }
     } catch (err) {
       setError(err.message || 'Authentication failed. Please try again.')
@@ -79,8 +78,8 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
             </h1>
             <p className="mt-2 text-xs leading-relaxed text-white/80 sm:mt-2.5 sm:text-sm">
               {mode === 'admin'
-                ? 'Manage sections 12SHS2510 & 12SHS2509, inspect user credentials, edit grades, and publish announcements.'
-                : 'Access sections 12SHS2510 and 12SHS2509 to monitor grades, attendance, tasks, and insights.'}
+                ? 'Manage students, inspect user credentials, edit grades, and publish announcements.'
+                : 'Track your grades, attendance, tasks, and academic insights in one place.'}
             </p>
           </div>
 
@@ -161,10 +160,10 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {mode === 'signup'
-                ? 'Select your section (12SHS2510 or 12SHS2509) to create your dashboard account.'
+                ? 'Enter your name, email, and password to create your dashboard account.'
                 : mode === 'admin'
                   ? 'Authorized faculty and administrators only.'
-                  : 'Select your section and sign in with your email and password.'}
+                  : 'Sign in with your email and password.'}
             </p>
           </div>
 
@@ -188,33 +187,6 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
                   placeholder="e.g. Mateo Armendáriz De la Fuente"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#35408e] focus:ring-2 focus:ring-[#35408e]/15 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
                 />
-              </div>
-            )}
-
-            {mode !== 'admin' && (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Section
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {ALLOWED_SECTIONS.map((sec) => {
-                    const selected = section === sec
-                    return (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => setSection(sec)}
-                        className={`rounded-xl border px-3.5 py-2.5 text-sm font-bold transition ${
-                          selected
-                            ? 'border-[#35408e] bg-[#eef0fb] text-[#35408e] ring-2 ring-[#35408e]/15 dark:border-[#ffd41c] dark:bg-[#232b52] dark:text-[#ffd41c]'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-[#35408e]/40 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-300'
-                        }`}
-                      >
-                        {sec}
-                      </button>
-                    )
-                  })}
-                </div>
               </div>
             )}
 
@@ -281,7 +253,7 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
                   ? 'Create Student Account'
                   : mode === 'admin'
                     ? 'Sign In as Administrator'
-                    : `Sign In (${section})`}
+                    : 'Sign In'}
             </button>
           </form>
           </div>

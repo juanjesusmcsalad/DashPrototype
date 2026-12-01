@@ -47,23 +47,15 @@ const ADMIN_STEPS = [
   {
     selector: '[data-tour="admin-kpis"]',
     placement: 'bottom',
-    badge: 'Step 1 of 5 • Overview',
+    badge: 'Step 1 of 4 • Overview',
     title: 'Portal Summary',
     description:
-      'See live student counts, overall averages, attendance, and total accounts across your NU MOA CT sections.',
-  },
-  {
-    selector: '[data-tour="admin-sections"]',
-    placement: 'left',
-    badge: 'Step 2 of 5 • Sections',
-    title: 'Sections Directory',
-    description:
-      'Click 12SHS2510 or 12SHS2509 here anytime to jump straight to that section in Manage Students.',
+      'See live student counts, overall averages, attendance, and total accounts across your class portal.',
   },
   {
     selector: '[data-tour="sidebar-nav"], [data-tour="mobile-bottom-nav"]',
     placement: 'right',
-    badge: 'Step 3 of 5 • Admin Tools',
+    badge: 'Step 2 of 4 • Admin Tools',
     title: 'Admin Controls',
     description:
       'Edit grades and post class notes in Manage Students, build timetables in Class Schedule, reset/delete accounts in User Credentials, and post notices in Announcements.',
@@ -71,7 +63,7 @@ const ADMIN_STEPS = [
   {
     selector: '[data-tour="global-search"]',
     placement: 'bottom',
-    badge: 'Step 4 of 5 • Search',
+    badge: 'Step 3 of 4 • Search',
     title: 'Quick-Jump Search',
     description:
       'Type any student name, task, announcement, note, or page to jump straight there.',
@@ -79,7 +71,7 @@ const ADMIN_STEPS = [
   {
     selector: '[data-tour="help-trigger"]',
     placement: 'bottom',
-    badge: 'Step 5 of 5 • Replay Anytime',
+    badge: 'Step 4 of 4 • Replay Anytime',
     title: 'Need This Guide Again?',
     description:
       'This spotlight tour will not open automatically again for your account. Click the ? button anytime to replay it.',

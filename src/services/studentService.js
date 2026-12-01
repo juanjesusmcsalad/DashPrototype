@@ -8,20 +8,23 @@ const SCHOOL_CONFIG_KEY = 'dashprototype_school_config_v1'
 const DEFAULT_SCHOOL_CONFIG = {
   announcements: [],
   notes: [],
-  schedules: {
-    '12SHS2510': [],
-    '12SHS2509': [],
-  },
+  schedule: [],
 }
 
 function normalizeSchoolConfig(raw) {
+  let schedule = []
+  if (Array.isArray(raw?.schedule)) {
+    schedule = raw.schedule
+  } else if (Array.isArray(raw?.schedules?.['12SHS2510'])) {
+    schedule = raw.schedules['12SHS2510']
+  } else if (Array.isArray(raw?.schedules?.['12SHS2509'])) {
+    schedule = raw.schedules['12SHS2509']
+  }
+
   return {
     announcements: Array.isArray(raw?.announcements) ? raw.announcements : [],
     notes: Array.isArray(raw?.notes) ? raw.notes : [],
-    schedules: {
-      '12SHS2510': Array.isArray(raw?.schedules?.['12SHS2510']) ? raw.schedules['12SHS2510'] : [],
-      '12SHS2509': Array.isArray(raw?.schedules?.['12SHS2509']) ? raw.schedules['12SHS2509'] : [],
-    },
+    schedule,
   }
 }
 
@@ -98,14 +101,9 @@ export async function saveSchoolConfig(nextConfig) {
 }
 
 function mergeStudentWithSchool(record, school, schoolLoaded = false) {
-  const sec = record.student?.section || '12SHS2510'
-  const schoolAnnouncements = Array.isArray(school?.announcements)
-    ? school.announcements.filter((a) => !a.tag || a.tag === 'All Sections' || a.tag === sec)
-    : []
-  const schoolNotes = Array.isArray(school?.notes)
-    ? school.notes.filter((n) => !n.tag || n.tag === 'All Sections' || n.tag === sec)
-    : []
-  const schoolSchedule = Array.isArray(school?.schedules?.[sec]) ? school.schedules[sec] : []
+  const schoolAnnouncements = Array.isArray(school?.announcements) ? school.announcements : []
+  const schoolNotes = Array.isArray(school?.notes) ? school.notes : []
+  const schoolSchedule = Array.isArray(school?.schedule) ? school.schedule : []
 
   const studentRecs = Array.isArray(record.recommendations) ? record.recommendations : []
   const seenRecIds = new Set(studentRecs.map((r) => r.id))
@@ -126,10 +124,9 @@ function mergeStudentWithSchool(record, school, schoolLoaded = false) {
   }
 }
 
-export function buildInitialStudentRecord(uid, { name, email, section }, schoolOverride = null) {
+export function buildInitialStudentRecord(uid, { name, email }, schoolOverride = null) {
   const safeName = (name || 'New Student').trim()
   const firstName = safeName.split(/\s+/)[0] || 'Student'
-  const safeSection = section === '12SHS2509' ? '12SHS2509' : '12SHS2510'
   const school = schoolOverride ? normalizeSchoolConfig(schoolOverride) : readSchoolConfig()
 
   return {
@@ -140,17 +137,12 @@ export function buildInitialStudentRecord(uid, { name, email, section }, schoolO
       name: safeName,
       firstName,
       email: email || '',
-      section: safeSection,
-      strand: `Grade 12 — Section ${safeSection}`,
+      strand: 'CT Senior High',
       studentNumber: `SHS-2026-${String(Math.floor(1000 + Math.random() * 9000))}`,
     },
-    schedule: school.schedules[safeSection] || [],
-    announcements: school.announcements.filter(
-      (ann) => !ann.tag || ann.tag === 'All Sections' || ann.tag === safeSection
-    ),
-    recommendations: school.notes.filter(
-      (note) => !note.tag || note.tag === 'All Sections' || note.tag === safeSection
-    ),
+    schedule: school.schedule || [],
+    announcements: school.announcements,
+    recommendations: school.notes,
   }
 }
 

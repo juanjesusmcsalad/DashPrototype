@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { ALLOWED_SECTIONS } from '../services/authService'
-import { downloadStudentCsv, formatTaskDueDate } from '../utils/academicHelpers'
+import { formatTaskDueDate } from '../utils/academicHelpers'
 
 export default function AdminStudentEditor({
   studentRecord,
@@ -19,7 +18,6 @@ export default function AdminStudentEditor({
 }) {
   const [editorTab, setEditorTab] = useState('grades') // 'grades' | 'tasks' | 'notes'
   const [name, setName] = useState(() => studentRecord?.student?.name || '')
-  const [section, setSection] = useState(() => studentRecord?.student?.section || '12SHS2510')
   const [attendanceRate, setAttendanceRate] = useState(() =>
     String(studentRecord?.student?.attendanceRate ?? 0)
   )
@@ -107,8 +105,6 @@ export default function AdminStudentEditor({
           ...studentRecord.student,
           name: cleanName,
           firstName,
-          section,
-          strand: `Grade 12 — Section ${section}`,
           attendanceRate: parsedAttendance,
         },
         subjects: cleanedSubjects,
@@ -176,9 +172,6 @@ export default function AdminStudentEditor({
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               {studentRecord.student?.name}
             </h2>
-            <span className="rounded-full bg-[#ffd41c]/35 px-2.5 py-0.5 text-[11px] font-bold text-[#35408e] dark:text-[#ffd41c]">
-              {studentRecord.student?.section || '12SHS2510'}
-            </span>
             <span className="rounded-full bg-[#eef0fb] px-2.5 py-0.5 text-[11px] font-semibold text-[#35408e] dark:bg-[#232b52] dark:text-slate-200">
               Avg: {avg}
             </span>
@@ -204,13 +197,6 @@ export default function AdminStudentEditor({
             className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-[#35408e] disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
           >
             Next →
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadStudentCsv(studentRecord)}
-            className="rounded-lg border border-[#35408e]/30 px-2.5 py-1 text-xs font-bold text-[#35408e] hover:bg-[#eef0fb] dark:border-slate-700 dark:text-[#ffd41c] dark:hover:bg-[#232b52]"
-          >
-            Export CSV
           </button>
           {onDeleteStudent && (
             <button
@@ -266,7 +252,7 @@ export default function AdminStudentEditor({
       {/* Tab 1: Grades & Info */}
       {editorTab === 'grades' && (
         <form onSubmit={handleSaveInfo} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Student Name
@@ -280,26 +266,6 @@ export default function AdminStudentEditor({
                 }}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
               />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Section
-              </label>
-              <select
-                value={section}
-                onChange={(e) => {
-                  setSection(e.target.value)
-                  setIsDirty(true)
-                }}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
-              >
-                {ALLOWED_SECTIONS.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>
