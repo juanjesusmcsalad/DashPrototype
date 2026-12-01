@@ -32,6 +32,7 @@ export const ADMIN_EMAILS = [
   'raevenvega965@gmail.com',
   'nathanleodl@gmail.com',
   'jmlyninsong10@gmail.com',
+  'jjgoboy@nu-moa.edu.ph',
 ]
 
 export function isAdminAccount(account) {
@@ -93,6 +94,14 @@ const DEFAULT_DEMO_USERS = [
     uid: 'admin-jmlyn',
     name: 'Jmlyn Insong',
     email: 'jmlyninsong10@gmail.com',
+    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
+    role: 'admin',
+    section: 'Admin',
+  },
+  {
+    uid: 'admin-jjgoboy',
+    name: 'JJ Goboy',
+    email: 'jjgoboy@nu-moa.edu.ph',
     password: 'Fortnite2025.12.20-17.39.08.06.DVR',
     role: 'admin',
     section: 'Admin',
