@@ -140,6 +140,7 @@ export default function Header({
 
   const handleSelectResult = (item) => {
     setSearchFocused(false)
+    onSearchChange('')
     onNavigate(item.tab)
   }
 

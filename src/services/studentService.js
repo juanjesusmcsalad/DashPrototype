@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc } from 'firebase/firestore'
 import { DEFAULT_STUDENT_DATA } from '../data/defaultStudentData'
 import { db, isFirebaseConfigured } from '../firebase'
 
@@ -259,6 +259,11 @@ export function subscribeToStudentData(studentId, fallbackProfile, onData, onSta
             )
           : DEFAULT_STUDENT_DATA
         try {
+          // Only seed a missing student record if their user account still exists.
+          const userSnap = await getDoc(doc(db, 'users', targetId))
+          if (!userSnap.exists()) {
+            return
+          }
           await setDoc(docRef, seedRecord)
           latestStudent = seedRecord
           emitCombined()
@@ -317,6 +322,19 @@ export function subscribeToAllStudents(onStudents, onStatusChange) {
   )
 
   return unsubscribe
+}
+
+export async function refreshAllStudents() {
+  if (!isFirebaseConfigured || !db) {
+    const map = readDemoStudentsMap()
+    return Object.entries(map).map(([id, record]) => ({ id, ...record }))
+  }
+  const snapshot = await getDocs(collection(db, 'students'))
+  return snapshot.docs.map((d) => ({
+    id: d.id,
+    ...DEFAULT_STUDENT_DATA,
+    ...d.data(),
+  }))
 }
 
 /**

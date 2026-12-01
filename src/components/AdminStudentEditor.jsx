@@ -5,6 +5,7 @@ import { downloadStudentCsv, formatTaskDueDate } from '../utils/academicHelpers'
 export default function AdminStudentEditor({
   studentRecord,
   onSaveStudentInfo,
+  onDeleteStudent,
   onToggleTask,
   onAddTask,
   onDeleteTask,
@@ -211,6 +212,15 @@ export default function AdminStudentEditor({
           >
             Export CSV
           </button>
+          {onDeleteStudent && (
+            <button
+              type="button"
+              onClick={() => onDeleteStudent(studentRecord)}
+              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+            >
+              Delete
+            </button>
+          )}
         </div>
       </div>
 

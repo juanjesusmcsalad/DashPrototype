@@ -5,12 +5,14 @@ import {
   ALLOWED_SECTIONS,
   deleteUserAccount,
   isAdminAccount,
+  refreshAllUserAccounts,
   sendPasswordResetForEmail,
   subscribeToAllUserAccounts,
   updateUserMetadata,
 } from '../services/authService'
 import {
   readSchoolConfig,
+  refreshAllStudents,
   saveSchoolConfig,
   subscribeToAllStudents,
   subscribeToSchoolConfig,
@@ -41,6 +43,28 @@ function computeAverage(subjects = []) {
   return Number((total / subjects.length).toFixed(2))
 }
 
+function SortArrowIcon({ active, dir }) {
+  if (!active) {
+    return (
+      <svg className="h-3.5 w-3.5 text-slate-400/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+        <path d="m8 9 4-4 4 4" />
+        <path d="m16 15-4 4-4-4" />
+      </svg>
+    )
+  }
+  return dir === 'asc' ? (
+    <svg className="h-3.5 w-3.5 text-[#35408e] dark:text-[#ffd41c]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+      <path d="M12 19V5" />
+      <path d="m6 11 6-6 6 6" />
+    </svg>
+  ) : (
+    <svg className="h-3.5 w-3.5 text-[#35408e] dark:text-[#ffd41c]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+      <path d="M12 5v14" />
+      <path d="m18 13-6 6-6-6" />
+    </svg>
+  )
+}
+
 export default function AdminDashboardView({
   currentUser,
   onLogout,
@@ -65,6 +89,10 @@ export default function AdminDashboardView({
   const [selectedId, setSelectedId] = useState('')
   const [sectionFilter, setSectionFilter] = useState('ALL')
   const [sortBy, setSortBy] = useState('name')
+  const [studentSearch, setStudentSearch] = useState('')
+  const [hideAdmins, setHideAdmins] = useState(false)
+  const [accountSort, setAccountSort] = useState({ key: 'name', dir: 'asc' })
+  const [isRefreshingAccounts, setIsRefreshingAccounts] = useState(false)
   const [search, setSearch] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
   const [syncStatus, setSyncStatus] = useState({ mode: 'demo', error: null })
@@ -101,17 +129,24 @@ export default function AdminDashboardView({
   }, [])
 
   const query = search.trim().toLowerCase()
+  const studentQuery = studentSearch.trim().toLowerCase()
 
   const filteredStudents = students
     .filter((entry) => {
       const sec = entry.student?.section || '12SHS2510'
       const matchesSection = sectionFilter === 'ALL' || sec === sectionFilter
-      const matchesQuery =
+      const matchesGlobalQuery =
         !query ||
         entry.student?.name?.toLowerCase().includes(query) ||
         entry.student?.email?.toLowerCase().includes(query) ||
         sec.toLowerCase().includes(query)
-      return matchesSection && matchesQuery
+      const matchesLocalQuery =
+        !studentQuery ||
+        entry.student?.name?.toLowerCase().includes(studentQuery) ||
+        entry.student?.email?.toLowerCase().includes(studentQuery) ||
+        entry.student?.studentNumber?.toLowerCase().includes(studentQuery) ||
+        sec.toLowerCase().includes(studentQuery)
+      return matchesSection && matchesGlobalQuery && matchesLocalQuery
     })
     .sort((a, b) => {
       if (sortBy === 'grade-asc') return computeAverage(a.subjects) - computeAverage(b.subjects)
@@ -122,23 +157,35 @@ export default function AdminDashboardView({
       return (a.student?.name || '').localeCompare(b.student?.name || '')
     })
 
-  const filteredAccounts = accounts.filter((acc) => {
-    const sec = acc.section || '12SHS2510'
-    const matchesSection = sectionFilter === 'ALL' || sec === sectionFilter
-    const matchesQuery =
-      !query ||
-      acc.name?.toLowerCase().includes(query) ||
-      acc.email?.toLowerCase().includes(query) ||
-      sec.toLowerCase().includes(query) ||
-      acc.role?.toLowerCase().includes(query)
-    return matchesSection && matchesQuery
-  })
+  const filteredAccounts = accounts
+    .filter((acc) => {
+      if (hideAdmins && isAdminAccount(acc)) return false
+      const sec = acc.section || (isAdminAccount(acc) ? 'Admin' : '12SHS2510')
+      const matchesSection = sectionFilter === 'ALL' || sec === sectionFilter
+      const matchesQuery =
+        !query ||
+        acc.name?.toLowerCase().includes(query) ||
+        acc.email?.toLowerCase().includes(query) ||
+        sec.toLowerCase().includes(query) ||
+        acc.role?.toLowerCase().includes(query)
+      return matchesSection && matchesQuery
+    })
+    .sort((a, b) => {
+      const getVal = (acc) => {
+        if (accountSort.key === 'section') {
+          return acc.section || (isAdminAccount(acc) ? 'Admin' : '12SHS2510')
+        }
+        if (accountSort.key === 'role') return acc.role || 'student'
+        if (accountSort.key === 'email') return acc.email || ''
+        return acc.name || ''
+      }
+      const primary = getVal(a).localeCompare(getVal(b), undefined, { sensitivity: 'base' })
+      const diff = primary !== 0 ? primary : (a.name || '').localeCompare(b.name || '')
+      return accountSort.dir === 'desc' ? -diff : diff
+    })
 
   const selectedStudent =
-    filteredStudents.find((s) => s.id === selectedId) ||
-    filteredStudents[0] ||
-    students.find((s) => s.id === selectedId) ||
-    students[0]
+    filteredStudents.find((s) => s.id === selectedId) || filteredStudents[0] || null
 
   const selectedIndex = filteredStudents.findIndex((s) => s.id === selectedStudent?.id)
 
@@ -491,9 +538,53 @@ export default function AdminDashboardView({
       `Delete account for ${acc.name} (${acc.email})? This removes their profile and student records from the portal.`
     )
     if (!confirmed) return
-    await runAdminAction(
-      () => deleteUserAccount(acc.uid),
-      `Deleted account for ${acc.name}.`
+    await runAdminAction(async () => {
+      await deleteUserAccount(acc.uid)
+      setAccounts((prev) => prev.filter((a) => a.uid !== acc.uid))
+      setStudents((prev) => prev.filter((s) => s.id !== acc.uid))
+    }, `Deleted account for ${acc.name}.`)
+  }
+
+  const handleDeleteStudentRecord = async (entry) => {
+    if (!entry?.id) return
+    if (isAdminAccount(entry.student)) {
+      setSaveMessage('Error: Administrator accounts cannot be deleted.')
+      return
+    }
+    const label = entry.student?.name || entry.student?.email || entry.id
+    const confirmed = window.confirm(
+      `Delete student "${label}"? This removes their student record and portal account.`
+    )
+    if (!confirmed) return
+    await runAdminAction(async () => {
+      await deleteUserAccount(entry.id)
+      setStudents((prev) => prev.filter((s) => s.id !== entry.id))
+      setAccounts((prev) => prev.filter((a) => a.uid !== entry.id))
+    }, `Deleted student record for ${label}.`)
+  }
+
+  const handleRefreshAccounts = async () => {
+    setIsRefreshingAccounts(true)
+    try {
+      const [freshAccounts, freshStudents] = await Promise.all([
+        refreshAllUserAccounts(),
+        refreshAllStudents(),
+      ])
+      setAccounts(freshAccounts)
+      setStudents(freshStudents)
+      setSaveMessage('Refreshed user credentials and student records.')
+    } catch (err) {
+      setSaveMessage(`Error: ${err.message || 'Could not refresh accounts.'}`)
+    } finally {
+      setIsRefreshingAccounts(false)
+    }
+  }
+
+  const toggleAccountSort = (key) => {
+    setAccountSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: 'asc' }
     )
   }
 
@@ -666,10 +757,45 @@ export default function AdminDashboardView({
                   </select>
                 </div>
 
+                <div className="relative mb-3">
+                  <svg
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <input
+                    type="text"
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                    placeholder="Search student by name..."
+                    aria-label="Search student by name"
+                    className="w-full rounded-xl border border-slate-200 bg-[#f5f6fb] py-2 pr-8 pl-8 text-xs text-slate-800 placeholder-slate-400 transition outline-none focus:border-[#35408e] focus:bg-white dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100 dark:focus:border-[#ffd41c]"
+                  />
+                  {studentSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setStudentSearch('')}
+                      aria-label="Clear student search"
+                      className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full px-1 text-xs font-bold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+
                 <div className="max-h-64 space-y-2 overflow-y-auto pr-1 lg:max-h-[540px]">
                   {filteredStudents.length === 0 ? (
                     <div className="rounded-xl bg-[#f5f6fb] p-4 text-center text-xs text-slate-500 dark:bg-[#11162b] dark:text-slate-400">
-                      <p>No students registered yet. Students appear here once they sign up.</p>
+                      <p>
+                        {studentQuery || query
+                          ? 'No students match your search.'
+                          : 'No students registered yet. Students appear here once they sign up.'}
+                      </p>
                       {syncStatus.mode !== 'firestore' && students.length === 0 && (
                         <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
                           Running in Local Demo Mode: student records are stored only in the browser where they signed up. Connect Firebase &amp; deploy <code>firestore.rules</code> so all admins share live records.
@@ -723,6 +849,7 @@ export default function AdminDashboardView({
                   key={selectedStudent?.id || 'empty'}
                   studentRecord={selectedStudent}
                   onSaveStudentInfo={handleSaveStudentInfo}
+                  onDeleteStudent={handleDeleteStudentRecord}
                   onAddTask={handleAddTaskForStudent}
                   onToggleTask={handleToggleStudentTask}
                   onDeleteTask={handleDeleteStudentTask}
@@ -921,7 +1048,40 @@ export default function AdminDashboardView({
                   View registered emails, sections, roles, and passwords across all accounts.
                 </p>
               </div>
-              {renderSectionFilterPills()}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRefreshAccounts}
+                  disabled={isRefreshingAccounts}
+                  title="Refresh accounts list"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#35408e] shadow-sm ring-1 ring-slate-200/80 transition hover:bg-[#eef0fb] disabled:opacity-60 dark:bg-[#181e38] dark:text-[#ffd41c] dark:ring-slate-700 dark:hover:bg-[#232b52]"
+                >
+                  <svg
+                    className={`h-3.5 w-3.5 ${isRefreshingAccounts ? 'animate-spin' : ''}`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                  >
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                    <path d="M21 3v6h-6" />
+                  </svg>
+                  <span>{isRefreshingAccounts ? 'Refreshing...' : 'Refresh'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHideAdmins((prev) => !prev)}
+                  aria-pressed={hideAdmins}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-sm transition ${
+                    hideAdmins
+                      ? 'bg-[#35408e] text-white dark:bg-[#ffd41c] dark:text-[#232b66]'
+                      : 'bg-white text-slate-700 ring-1 ring-slate-200/80 hover:bg-[#eef0fb] hover:text-[#35408e] dark:bg-[#181e38] dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-[#232b52]'
+                  }`}
+                >
+                  <span>{hideAdmins ? 'Admins Hidden' : 'Hide Admins'}</span>
+                </button>
+                {renderSectionFilterPills()}
+              </div>
             </div>
 
             {isFirebaseConfigured && (
@@ -932,8 +1092,34 @@ export default function AdminDashboardView({
               </div>
             )}
 
-            {/* Mobile Account Cards */}
+            {/* Mobile Sort Controls + Account Cards */}
             <div className="space-y-3 sm:hidden">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { key: 'name', label: 'Name' },
+                  { key: 'section', label: 'Section' },
+                  { key: 'role', label: 'Role' },
+                  { key: 'email', label: 'Email' },
+                ].map((col) => {
+                  const isActive = accountSort.key === col.key
+                  return (
+                    <button
+                      key={col.key}
+                      type="button"
+                      onClick={() => toggleAccountSort(col.key)}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                        isActive
+                          ? 'bg-[#eef0fb] text-[#35408e] ring-1 ring-[#35408e]/30 dark:bg-[#232b52] dark:text-[#ffd41c] dark:ring-[#ffd41c]/40'
+                          : 'bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-[#181e38] dark:text-slate-300 dark:ring-slate-700'
+                      }`}
+                    >
+                      <span>{col.label}</span>
+                      <SortArrowIcon active={isActive} dir={accountSort.dir} />
+                    </button>
+                  )
+                })}
+              </div>
+
               {filteredAccounts.map((acc) => {
                 const rawPassword = !isFirebaseConfigured ? (acc.password || '') : ''
                 const isShown = Boolean(visiblePasswords[acc.uid])
@@ -1021,10 +1207,28 @@ export default function AdminDashboardView({
               <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="border-b border-slate-100 bg-[#f5f6fb] text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-400">
                   <tr>
-                    <th className="px-5 py-3.5">Name</th>
-                    <th className="px-5 py-3.5">Section</th>
-                    <th className="px-5 py-3.5">Role</th>
-                    <th className="px-5 py-3.5">Email</th>
+                    {[
+                      { key: 'name', label: 'Name' },
+                      { key: 'section', label: 'Section' },
+                      { key: 'role', label: 'Role' },
+                      { key: 'email', label: 'Email' },
+                    ].map((col) => {
+                      const isActive = accountSort.key === col.key
+                      return (
+                        <th key={col.key} className="px-5 py-3.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleAccountSort(col.key)}
+                            className={`inline-flex items-center gap-1.5 font-bold uppercase transition hover:text-[#35408e] dark:hover:text-[#ffd41c] ${
+                              isActive ? 'text-[#35408e] dark:text-[#ffd41c]' : ''
+                            }`}
+                          >
+                            <span>{col.label}</span>
+                            <SortArrowIcon active={isActive} dir={accountSort.dir} />
+                          </button>
+                        </th>
+                      )
+                    })}
                     <th className="px-5 py-3.5">Password</th>
                     <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
@@ -1453,6 +1657,11 @@ export default function AdminDashboardView({
 
   const handleSelectAdminResult = (item) => {
     setSearchFocused(false)
+    setSearch('')
+    if (item.type === 'Student') {
+      setSectionFilter('ALL')
+      setStudentSearch('')
+    }
     item.onSelect()
   }
 

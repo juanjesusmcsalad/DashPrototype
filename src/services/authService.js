@@ -9,7 +9,7 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth'
-import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, setDoc } from 'firebase/firestore'
 import { auth, db, isFirebaseConfigured } from '../firebase'
 import {
   buildInitialStudentRecord,
@@ -22,6 +22,7 @@ export const ALLOWED_SECTIONS = ['12SHS2510', '12SHS2509']
 
 const DEMO_USERS_KEY = 'dashprototype_demo_users_v4'
 const DEMO_SESSION_KEY = 'dashprototype_demo_session_v4'
+const pendingSignupEmails = new Set()
 
 export const ADMIN_EMAILS = [
   'johannpaulreblando@gmail.com',
@@ -199,6 +200,18 @@ async function resolveFirebaseUserProfile(firebaseUser) {
           },
           { merge: true }
         )
+      } else {
+        const createdAtMs = firebaseUser.metadata?.creationTime
+          ? new Date(firebaseUser.metadata.creationTime).getTime()
+          : 0
+        const isFreshSignup =
+          pendingSignupEmails.has(cleanEmail) ||
+          (createdAtMs > 0 && Date.now() - createdAtMs < 15000)
+
+        if (!isFreshSignup) {
+          await signOut(auth)
+          return null
+        }
       }
     } catch {
       // Default to allowlisted admin or least-privilege 'student' if lookup fails.
@@ -257,6 +270,17 @@ export function subscribeToAllUserAccounts(callback) {
   )
 }
 
+export async function refreshAllUserAccounts() {
+  if (!isFirebaseConfigured || !db) {
+    return readDemoUsers()
+  }
+  const snapshot = await getDocs(collection(db, 'users'))
+  return snapshot.docs.map((d) => ({
+    uid: d.id,
+    ...d.data(),
+  }))
+}
+
 export async function signUpStudent({ name, email, password, section, staySignedIn = true }) {
   const cleanEmail = email.trim().toLowerCase()
   const cleanName = name.trim()
@@ -301,30 +325,35 @@ export async function signUpStudent({ name, email, password, section, staySigned
     auth,
     staySignedIn ? browserLocalPersistence : browserSessionPersistence
   )
-  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password)
-  await updateProfile(cred.user, { displayName: cleanName })
+  pendingSignupEmails.add(cleanEmail)
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password)
+    await updateProfile(cred.user, { displayName: cleanName })
 
-  // Never store plaintext passwords in Firestore.
-  const userProfile = {
-    uid: cred.user.uid,
-    name: cleanName,
-    email: cleanEmail,
-    role: isAllowlistedAdmin ? 'admin' : 'student',
-    school: 'NU MOA • CT Senior High',
-    section: isAllowlistedAdmin ? 'Admin' : safeSection,
-    createdAt: new Date().toISOString(),
+    // Never store plaintext passwords in Firestore.
+    const userProfile = {
+      uid: cred.user.uid,
+      name: cleanName,
+      email: cleanEmail,
+      role: isAllowlistedAdmin ? 'admin' : 'student',
+      school: 'NU MOA • CT Senior High',
+      section: isAllowlistedAdmin ? 'Admin' : safeSection,
+      createdAt: new Date().toISOString(),
+    }
+
+    await setDoc(doc(db, 'users', cred.user.uid), userProfile)
+    if (!isAllowlistedAdmin) {
+      const school = await fetchRemoteSchoolConfig()
+      await setDoc(
+        doc(db, 'students', cred.user.uid),
+        buildInitialStudentRecord(cred.user.uid, userProfile, school)
+      )
+    }
+
+    return userProfile
+  } finally {
+    pendingSignupEmails.delete(cleanEmail)
   }
-
-  await setDoc(doc(db, 'users', cred.user.uid), userProfile)
-  if (!isAllowlistedAdmin) {
-    const school = await fetchRemoteSchoolConfig()
-    await setDoc(
-      doc(db, 'students', cred.user.uid),
-      buildInitialStudentRecord(cred.user.uid, userProfile, school)
-    )
-  }
-
-  return userProfile
 }
 
 export async function signInWithRole({
@@ -415,6 +444,11 @@ export async function updateUserMetadata(uid, updates) {
     const users = readDemoUsers()
     const nextUsers = users.map((u) => (u.uid === uid ? { ...u, ...updates } : u))
     writeDemoUsers(nextUsers)
+    const session = readDemoSession()
+    if (session && session.uid === uid) {
+      const persistedInLocal = Boolean(localStorage.getItem(DEMO_SESSION_KEY))
+      writeDemoSession({ ...session, ...updates }, persistedInLocal)
+    }
     return
   }
   await setDoc(doc(db, 'users', uid), updates, { merge: true })
