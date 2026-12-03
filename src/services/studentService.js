@@ -138,7 +138,6 @@ export function buildInitialStudentRecord(uid, { name, email }, schoolOverride =
       firstName,
       email: email || '',
       strand: 'CT Senior High',
-      studentNumber: `SHS-2026-${String(Math.floor(1000 + Math.random() * 9000))}`,
     },
     schedule: school.schedule || [],
     announcements: school.announcements,

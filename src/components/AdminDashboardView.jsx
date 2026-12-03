@@ -134,8 +134,7 @@ export default function AdminDashboardView({
       const matchesLocalQuery =
         !studentQuery ||
         entry.student?.name?.toLowerCase().includes(studentQuery) ||
-        entry.student?.email?.toLowerCase().includes(studentQuery) ||
-        entry.student?.studentNumber?.toLowerCase().includes(studentQuery)
+        entry.student?.email?.toLowerCase().includes(studentQuery)
       return matchesGlobalQuery && matchesLocalQuery
     })
     .sort((a, b) => {

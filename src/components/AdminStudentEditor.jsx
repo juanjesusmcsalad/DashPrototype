@@ -184,7 +184,7 @@ export default function AdminStudentEditor({
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {studentRecord.student?.email} • {studentRecord.student?.studentNumber}
+            {studentRecord.student?.email}
           </p>
         </div>
 

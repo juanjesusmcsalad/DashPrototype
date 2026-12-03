@@ -15,7 +15,6 @@ export const DEFAULT_STUDENT_DATA = {
     strand: 'CT Senior High',
     email: 'carlos.conde@ctseniorhigh.edu.ph',
     adviser: 'Pujan Mehta',
-    studentNumber: 'SHS-2026-0418',
     displayDate: 'December 4, 2026',
     attendanceRate: 0,
     presentDays: 0,
