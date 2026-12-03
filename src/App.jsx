@@ -20,6 +20,7 @@ import {
   subscribeToStudentData,
   updateStudentFields,
 } from './services/studentService'
+import { buildAttendanceUpdate } from './utils/academicHelpers'
 
 function hasLocalTourDone(uid) {
   if (!uid) return true
@@ -153,39 +154,14 @@ export default function App() {
 
   const handleMarkAttendance = async (dateKey, status) => {
     if (!currentUser || !dateKey) return
-    const existing = Array.isArray(data.attendanceLog) ? data.attendanceLog : []
-    const filtered = existing.filter((entry) => entry.date !== dateKey)
-    const nextLog = status
-      ? [
-          {
-            date: dateKey,
-            status,
-            markedAt: new Date().toISOString(),
-          },
-          ...filtered,
-        ].sort((a, b) => b.date.localeCompare(a.date))
-      : filtered
-
-    const presentDays = nextLog.filter((entry) => entry.status === 'present').length
-    const totalDays = nextLog.length
-    const attendanceRate = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0
-    const nextStudent = {
-      ...data.student,
-      presentDays,
-      totalDays,
-      attendanceRate,
-    }
+    const patch = buildAttendanceUpdate(data, dateKey, status)
 
     setData((prev) => ({
       ...prev,
-      attendanceLog: nextLog,
-      student: nextStudent,
+      ...patch,
     }))
     try {
-      await updateStudentFields(currentUser.uid, {
-        attendanceLog: nextLog,
-        student: nextStudent,
-      })
+      await updateStudentFields(currentUser.uid, patch)
     } catch (err) {
       setSyncStatus((prev) => ({ ...prev, error: err.message }))
     }

@@ -1,9 +1,14 @@
 import { useState } from 'react'
-import { formatTaskDueDate } from '../utils/academicHelpers'
+import {
+  buildAttendanceUpdate,
+  formatTaskDueDate,
+  getLocalDateKey,
+} from '../utils/academicHelpers'
 
 export default function AdminStudentEditor({
   studentRecord,
   onSaveStudentInfo,
+  onMarkAttendance,
   onDeleteStudent,
   onToggleTask,
   onAddTask,
@@ -21,6 +26,8 @@ export default function AdminStudentEditor({
   const [attendanceRate, setAttendanceRate] = useState(() =>
     String(studentRecord?.student?.attendanceRate ?? 0)
   )
+  const todayKey = getLocalDateKey()
+  const [attendanceDate, setAttendanceDate] = useState(todayKey)
   const [subjects, setSubjects] = useState(() =>
     (studentRecord?.subjects || []).map((s) => ({
       ...s,
@@ -251,91 +258,186 @@ export default function AdminStudentEditor({
 
       {/* Tab 1: Grades & Info */}
       {editorTab === 'grades' && (
-        <form onSubmit={handleSaveInfo} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Student Name
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setIsDirty(true)
-                }}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
-              />
+        <div className="space-y-5">
+          <form onSubmit={handleSaveInfo} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Student Name
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    setIsDirty(true)
+                  }}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Attendance %{' '}
+                  {(studentRecord.attendanceLog || []).length > 0
+                    ? `(${(studentRecord.attendanceLog || []).filter((e) => e.status === 'present').length}/${studentRecord.attendanceLog.length} days)`
+                    : ''}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={attendanceRate}
+                  onChange={(e) => {
+                    setAttendanceRate(e.target.value)
+                    setIsDirty(true)
+                  }}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-[#35408e] outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-[#ffd41c]"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Attendance %{' '}
-                {(studentRecord.attendanceLog || []).length > 0
-                  ? `(${(studentRecord.attendanceLog || []).filter((e) => e.status === 'present').length}/${studentRecord.attendanceLog.length} days)`
-                  : ''}
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={attendanceRate}
-                onChange={(e) => {
-                  setAttendanceRate(e.target.value)
-                  setIsDirty(true)
-                }}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-[#35408e] outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-[#ffd41c]"
-              />
-            </div>
-          </div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                  Subject Grades
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  Tab through fields, then click Save
+                </span>
+              </div>
 
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                Subject Grades
-              </h3>
-              <span className="text-[11px] text-slate-400">
-                Tab through fields, then click Save
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {subjects.map((subj) => (
+                  <div
+                    key={subj.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-[#f5f6fb] px-3.5 py-2.5 dark:bg-[#11162b]"
+                  >
+                    <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      {subj.shortName}
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      aria-label={`${subj.shortName} grade`}
+                      value={subj.gradeInput}
+                      onChange={(e) => handleGradeInputChange(subj.id, e.target.value)}
+                      className="w-16 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-center text-xs font-bold text-[#35408e] outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#181e38] dark:text-[#ffd41c]"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-700/70">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {isDirty ? 'You have unsaved changes.' : 'All changes saved.'}
               </span>
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-xl bg-[#35408e] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#262f6d] disabled:opacity-60 dark:bg-[#ffd41c] dark:text-[#232b66]"
+              >
+                {saving ? 'Saving...' : 'Save Student Changes'}
+              </button>
             </div>
+          </form>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {subjects.map((subj) => (
-                <div
-                  key={subj.id}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-[#f5f6fb] px-3.5 py-2.5 dark:bg-[#11162b]"
-                >
-                  <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    {subj.shortName}
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    aria-label={`${subj.shortName} grade`}
-                    value={subj.gradeInput}
-                    onChange={(e) => handleGradeInputChange(subj.id, e.target.value)}
-                    className="w-16 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-center text-xs font-bold text-[#35408e] outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#181e38] dark:text-[#ffd41c]"
-                  />
+          {onMarkAttendance && (
+            <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-slate-700/70">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                    Daily Attendance Log
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Mark a date as Present or Absent to automatically recalculate Attendance %.
+                  </p>
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-700/70">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {isDirty ? 'You have unsaved changes.' : 'All changes saved.'}
-            </span>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-[#35408e] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#262f6d] disabled:opacity-60 dark:bg-[#ffd41c] dark:text-[#232b66]"
-            >
-              {saving ? 'Saving...' : 'Save Student Changes'}
-            </button>
-          </div>
-        </form>
+              {(() => {
+                const attendanceLog = Array.isArray(studentRecord.attendanceLog)
+                  ? studentRecord.attendanceLog
+                  : []
+                const selectedEntry = attendanceLog.find((entry) => entry.date === attendanceDate)
+                const applyDay = async (status) => {
+                  const preview = buildAttendanceUpdate(studentRecord, attendanceDate, status)
+                  setAttendanceRate(String(preview.student.attendanceRate))
+                  await onMarkAttendance(studentRecord.id, attendanceDate, status)
+                }
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="date"
+                        max={todayKey}
+                        aria-label="Student attendance date"
+                        value={attendanceDate}
+                        onChange={(e) => setAttendanceDate(e.target.value || todayKey)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => applyDay('present')}
+                        className={`rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-sm transition active:scale-95 ${
+                          selectedEntry?.status === 'present'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#ffd41c] text-[#232b66] hover:brightness-95'
+                        }`}
+                      >
+                        {selectedEntry?.status === 'present' ? '✓ Present' : 'Mark Present'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyDay('absent')}
+                        className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition active:scale-95 ${
+                          selectedEntry?.status === 'absent'
+                            ? 'border-rose-500 bg-rose-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-rose-300 hover:text-rose-600 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-200'
+                        }`}
+                      >
+                        Mark Absent
+                      </button>
+                      {selectedEntry && (
+                        <button
+                          type="button"
+                          onClick={() => applyDay(null)}
+                          className="rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    {attendanceLog.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {attendanceLog.slice(0, 12).map((entry) => (
+                          <button
+                            key={entry.date}
+                            type="button"
+                            onClick={() => setAttendanceDate(entry.date)}
+                            title="Click to edit this day"
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                              entry.status === 'present'
+                                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800'
+                                : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-800'
+                            }`}
+                          >
+                            <span>{formatTaskDueDate(entry.date)}</span>
+                            <span>• {entry.status === 'present' ? 'Present' : 'Absent'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Tab 2: Student Tasks */}

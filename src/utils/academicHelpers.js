@@ -19,6 +19,36 @@ export function formatTaskDueDate(rawValue) {
   return clean
 }
 
+export function buildAttendanceUpdate(record, dateKey, status) {
+  const existing = Array.isArray(record?.attendanceLog) ? record.attendanceLog : []
+  const filtered = existing.filter((entry) => entry.date !== dateKey)
+  const nextLog = status
+    ? [
+        {
+          date: dateKey,
+          status,
+          markedAt: new Date().toISOString(),
+        },
+        ...filtered,
+      ].sort((a, b) => b.date.localeCompare(a.date))
+    : filtered
+
+  const presentDays = nextLog.filter((entry) => entry.status === 'present').length
+  const totalDays = nextLog.length
+  const attendanceRate = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0
+  const nextStudent = {
+    ...(record?.student || {}),
+    presentDays,
+    totalDays,
+    attendanceRate,
+  }
+
+  return {
+    attendanceLog: nextLog,
+    student: nextStudent,
+  }
+}
+
 export function generateAutoRecommendations(data) {
   const student = data?.student || {}
   const subjects = Array.isArray(data?.subjects) ? data.subjects : []

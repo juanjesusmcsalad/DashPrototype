@@ -17,7 +17,7 @@ import {
   subscribeToSchoolConfig,
   updateStudentFields,
 } from '../services/studentService'
-import { formatTaskDueDate } from '../utils/academicHelpers'
+import { buildAttendanceUpdate, formatTaskDueDate } from '../utils/academicHelpers'
 import AdminStudentEditor from './AdminStudentEditor'
 import { SubjectBarChart } from './Charts'
 import Sidebar from './Sidebar'
@@ -247,6 +247,21 @@ export default function AdminDashboardView({
     await runAdminAction(
       () => updateStudentFields(studentId, { weeklyEngagement }),
       `Updated weekly study hours for ${target?.student?.name || 'student'}.`
+    )
+  }
+
+  const handleMarkStudentAttendance = async (studentId, dateKey, status) => {
+    const target = students.find((s) => s.id === studentId)
+    if (!target || !dateKey) return
+    const patch = buildAttendanceUpdate(target, dateKey, status)
+    const label = formatTaskDueDate(dateKey)
+    const statusText =
+      status === 'present' ? 'present' : status === 'absent' ? 'absent' : 'cleared'
+    await runAdminAction(
+      () => updateStudentFields(studentId, patch),
+      status
+        ? `Marked ${target.student?.name} ${statusText} on ${label}.`
+        : `Cleared attendance for ${target.student?.name} on ${label}.`
     )
   }
 
@@ -730,6 +745,7 @@ export default function AdminDashboardView({
                   key={selectedStudent?.id || 'empty'}
                   studentRecord={selectedStudent}
                   onSaveStudentInfo={handleSaveStudentInfo}
+                  onMarkAttendance={handleMarkStudentAttendance}
                   onDeleteStudent={handleDeleteStudentRecord}
                   onAddTask={handleAddTaskForStudent}
                   onToggleTask={handleToggleStudentTask}
