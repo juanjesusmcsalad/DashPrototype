@@ -7,7 +7,7 @@ const STUDENT_PAGES = [
   { tab: 'academic-progress', label: 'Academic Progress', keywords: 'grades subjects report' },
   { tab: 'tasks', label: 'Tasks', keywords: 'assignments homework todo due date pending' },
   { tab: 'performance-insights', label: 'Performance Insights', keywords: 'recommendations notes strongest focus' },
-  { tab: 'engagement-analytics', label: 'Engagement Analytics', keywords: 'attendance study hours weekly' },
+  { tab: 'engagement-analytics', label: 'Engagement Analytics', keywords: 'attendance attended today class checkin study hours weekly' },
   { tab: 'announcements', label: 'Announcements', keywords: 'notices updates news' },
   { tab: 'schedule', label: 'Class Schedule', keywords: 'timetable classes days time' },
   { tab: 'profile', label: 'Student Profile', keywords: 'account email school' },

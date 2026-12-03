@@ -1,4 +1,4 @@
-import { getMergedRecommendations } from '../utils/academicHelpers'
+import { getLocalDateKey, getMergedRecommendations } from '../utils/academicHelpers'
 import { SubjectBarChart } from './Charts'
 import WelcomeBanner from './WelcomeBanner'
 
@@ -23,9 +23,12 @@ function StatCard({ value, label, highlighted = false, onClick }) {
   )
 }
 
-export default function DashboardView({ data, searchQuery, onNavigate }) {
+export default function DashboardView({ data, searchQuery, onNavigate, onMarkAttendance }) {
   const { student, subjects, tasks } = data
   const recommendations = getMergedRecommendations(data)
+  const todayKey = getLocalDateKey()
+  const todayEntry = (data.attendanceLog || []).find((entry) => entry.date === todayKey)
+  const attendedToday = todayEntry?.status === 'present'
 
   const averageGrade =
     subjects.length > 0
@@ -52,9 +55,24 @@ export default function DashboardView({ data, searchQuery, onNavigate }) {
         <div className="flex flex-col gap-3.5 xl:col-span-8 xl:min-h-0">
           {/* Academic Overview */}
           <section data-tour="student-overview" className="shrink-0">
-            <h2 className="mb-2 text-sm font-bold text-slate-900 sm:text-base dark:text-slate-100">
-              Academic Overview
-            </h2>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900 sm:text-base dark:text-slate-100">
+                Academic Overview
+              </h2>
+              {onMarkAttendance && (
+                <button
+                  type="button"
+                  onClick={() => onMarkAttendance(todayKey, attendedToday ? null : 'present')}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold shadow-sm transition-all duration-200 active:scale-95 ${
+                    attendedToday
+                      ? 'bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/40 hover:bg-emerald-500/20 dark:bg-emerald-400/15 dark:text-emerald-300'
+                      : 'bg-[#ffd41c] text-[#232b66] hover:-translate-y-0.5 hover:brightness-95'
+                  }`}
+                >
+                  <span>{attendedToday ? "✓ Attended Today's Class" : "Attended Today's Class"}</span>
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
               <StatCard
                 value={averageGrade}

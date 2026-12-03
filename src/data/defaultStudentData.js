@@ -29,6 +29,7 @@ export const DEFAULT_STUDENT_DATA = {
   },
   recommendations: [],
   tasks: [],
+  attendanceLog: [],
   announcements: [],
   schedule: [],
 }

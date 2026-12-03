@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   formatTaskDueDate,
+  getLocalDateKey,
   getMergedRecommendations,
 } from '../utils/academicHelpers'
 import {
@@ -327,9 +328,17 @@ export function PerformanceInsightsView({ data }) {
   )
 }
 
-export function EngagementAnalyticsView({ data, onLogStudyHours }) {
+export function EngagementAnalyticsView({ data, onLogStudyHours, onMarkAttendance }) {
   const [dayIndex, setDayIndex] = useState(0)
   const [hours, setHours] = useState('1.0')
+  const todayKey = getLocalDateKey()
+  const [attendanceDate, setAttendanceDate] = useState(todayKey)
+  const attendanceLog = Array.isArray(data.attendanceLog) ? data.attendanceLog : []
+  const selectedDayRecord = attendanceLog.find((entry) => entry.date === attendanceDate)
+  const todayRecord = attendanceLog.find((entry) => entry.date === todayKey)
+  const presentDays = attendanceLog.filter((entry) => entry.status === 'present').length
+  const totalMarkedDays = attendanceLog.length
+
   const completedCount = data.tasks.filter((t) => t.completed).length
   const pendingCount = data.tasks.length - completedCount
   const totalStudyHours = data.weeklyEngagement.studyHours.reduce((a, b) => a + b, 0).toFixed(1)
@@ -346,7 +355,7 @@ export function EngagementAnalyticsView({ data, onLogStudyHours }) {
       <div>
         <h1 className="text-xl font-bold text-slate-900 dark:text-white">Engagement Analytics</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Weekly study hours, attendance consistency, and task completion ratio.
+          Daily class attendance check-in, weekly study hours, and task completion ratio.
         </p>
       </div>
 
@@ -358,6 +367,11 @@ export function EngagementAnalyticsView({ data, onLogStudyHours }) {
         <div className={`${CARD} p-3 text-center sm:p-5 sm:text-left`}>
           <p className="text-[11px] text-slate-500 sm:text-xs dark:text-slate-400">Attendance</p>
           <p className="mt-1 text-lg font-bold text-slate-900 sm:text-2xl dark:text-white">{data.student.attendanceRate ?? 0}%</p>
+          {totalMarkedDays > 0 && (
+            <p className="mt-0.5 text-[10px] text-slate-400">
+              {presentDays}/{totalMarkedDays} day{totalMarkedDays === 1 ? '' : 's'}
+            </p>
+          )}
         </div>
         <div className={`${CARD} p-3 text-center sm:p-5 sm:text-left`}>
           <p className="text-[11px] text-slate-500 sm:text-xs dark:text-slate-400">Completion</p>
@@ -365,6 +379,114 @@ export function EngagementAnalyticsView({ data, onLogStudyHours }) {
             {Math.round((completedCount / Math.max(1, data.tasks.length)) * 100)}%
           </p>
         </div>
+      </div>
+
+      {/* Daily Class Attendance Check-In */}
+      <div className={`${CARD} space-y-3 p-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-bold text-[#35408e] sm:text-sm dark:text-[#ffd41c]">
+              Class Attendance Check-In
+            </h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Mark whether you attended class today or choose a specific date.
+            </p>
+          </div>
+          <span
+            className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+              todayRecord?.status === 'present'
+                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-700'
+                : todayRecord?.status === 'absent'
+                  ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-rose-800'
+                  : 'bg-[#eef0fb] text-[#35408e] dark:bg-[#232b52] dark:text-[#ffd41c]'
+            }`}
+          >
+            {todayRecord?.status === 'present'
+              ? "Today: Attended"
+              : todayRecord?.status === 'absent'
+                ? 'Today: Missed'
+                : 'Today: Not marked yet'}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex items-center gap-2">
+            <label htmlFor="attendance-date-picker" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Date:
+            </label>
+            <input
+              id="attendance-date-picker"
+              type="date"
+              max={todayKey}
+              value={attendanceDate}
+              onChange={(e) => setAttendanceDate(e.target.value || todayKey)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onMarkAttendance?.(attendanceDate, 'present')}
+              className={`rounded-xl px-4 py-2 text-xs font-bold shadow-sm transition active:scale-95 sm:py-1.5 ${
+                selectedDayRecord?.status === 'present'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#ffd41c] text-[#232b66] hover:brightness-95'
+              }`}
+            >
+              {attendanceDate === todayKey
+                ? selectedDayRecord?.status === 'present'
+                  ? "✓ Attended Today's Class"
+                  : "Attended Today's Class"
+                : selectedDayRecord?.status === 'present'
+                  ? '✓ Attended Class'
+                  : 'Mark Attended'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onMarkAttendance?.(attendanceDate, 'absent')}
+              className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition active:scale-95 sm:py-1.5 ${
+                selectedDayRecord?.status === 'absent'
+                  ? 'border-rose-500 bg-rose-600 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-rose-300 hover:text-rose-600 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-200'
+              }`}
+            >
+              Missed Class
+            </button>
+
+            {selectedDayRecord && (
+              <button
+                type="button"
+                onClick={() => onMarkAttendance?.(attendanceDate, null)}
+                className="rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {attendanceLog.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-700/70">
+            {attendanceLog.slice(0, 10).map((entry) => (
+              <button
+                key={entry.date}
+                type="button"
+                onClick={() => setAttendanceDate(entry.date)}
+                title="Click to edit this day"
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                  entry.status === 'present'
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800'
+                    : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-800'
+                }`}
+              >
+                <span>{formatTaskDueDate(entry.date)}</span>
+                <span>• {entry.status === 'present' ? 'Present' : 'Absent'}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleLogSubmit} className={`${CARD} grid grid-cols-1 gap-2.5 p-4 sm:flex sm:flex-wrap sm:items-center sm:gap-3`}>

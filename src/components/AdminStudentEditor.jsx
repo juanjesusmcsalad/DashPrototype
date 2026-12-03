@@ -270,7 +270,10 @@ export default function AdminStudentEditor({
 
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Attendance %
+                Attendance %{' '}
+                {(studentRecord.attendanceLog || []).length > 0
+                  ? `(${(studentRecord.attendanceLog || []).filter((e) => e.status === 'present').length}/${studentRecord.attendanceLog.length} days)`
+                  : ''}
               </label>
               <input
                 type="number"

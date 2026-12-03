@@ -151,6 +151,46 @@ export default function App() {
     }
   }
 
+  const handleMarkAttendance = async (dateKey, status) => {
+    if (!currentUser || !dateKey) return
+    const existing = Array.isArray(data.attendanceLog) ? data.attendanceLog : []
+    const filtered = existing.filter((entry) => entry.date !== dateKey)
+    const nextLog = status
+      ? [
+          {
+            date: dateKey,
+            status,
+            markedAt: new Date().toISOString(),
+          },
+          ...filtered,
+        ].sort((a, b) => b.date.localeCompare(a.date))
+      : filtered
+
+    const presentDays = nextLog.filter((entry) => entry.status === 'present').length
+    const totalDays = nextLog.length
+    const attendanceRate = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0
+    const nextStudent = {
+      ...data.student,
+      presentDays,
+      totalDays,
+      attendanceRate,
+    }
+
+    setData((prev) => ({
+      ...prev,
+      attendanceLog: nextLog,
+      student: nextStudent,
+    }))
+    try {
+      await updateStudentFields(currentUser.uid, {
+        attendanceLog: nextLog,
+        student: nextStudent,
+      })
+    } catch (err) {
+      setSyncStatus((prev) => ({ ...prev, error: err.message }))
+    }
+  }
+
   const handleLogout = async () => {
     setManualTutorialOpen(false)
     await signOutUser()
@@ -230,6 +270,7 @@ export default function App() {
           <EngagementAnalyticsView
             data={data}
             onLogStudyHours={handleLogStudyHours}
+            onMarkAttendance={handleMarkAttendance}
           />
         )
       case 'announcements':
@@ -245,6 +286,7 @@ export default function App() {
             data={data}
             searchQuery={searchQuery}
             onNavigate={setActiveTab}
+            onMarkAttendance={handleMarkAttendance}
           />
         )
     }
