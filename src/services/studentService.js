@@ -1,6 +1,8 @@
 import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc } from 'firebase/firestore'
-import { DEFAULT_STUDENT_DATA } from '../data/defaultStudentData'
+import { ALLOWED_SUBJECTS, DEFAULT_STUDENT_DATA } from '../data/defaultStudentData'
 import { db, isFirebaseConfigured } from '../firebase'
+
+const SUBJECT_TEACHERS = Object.fromEntries(ALLOWED_SUBJECTS.map((s) => [s.id, s.teacher]))
 
 const DEMO_STUDENTS_KEY = 'dashprototype_demo_students_v5'
 const SCHOOL_CONFIG_KEY = 'dashprototype_school_config_v1'
@@ -117,7 +119,12 @@ function normalizeStudentRecord(raw, fallbackId = '') {
       name: safeName,
       firstName: rawStudent.firstName || safeName.split(/\s+/)[0] || 'Student',
     },
-    subjects: Array.isArray(raw?.subjects) ? raw.subjects : DEFAULT_STUDENT_DATA.subjects,
+    subjects: (Array.isArray(raw?.subjects) ? raw.subjects : DEFAULT_STUDENT_DATA.subjects).map(
+      (subj) => ({
+        ...subj,
+        teacher: SUBJECT_TEACHERS[subj.id] || subj.teacher,
+      })
+    ),
     weeklyEngagement: {
       labels: Array.isArray(rawWeekly.labels)
         ? rawWeekly.labels
