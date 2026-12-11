@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getMergedRecommendations } from '../utils/academicHelpers'
 import ThemeToggle from './ThemeToggle'
 
@@ -27,13 +27,36 @@ export default function Header({
 }) {
   const [showNotifications, setShowNotifications] = useState(false)
   const [searchFocused, setSearchFocused] = useState(false)
+  const notifRef = useRef(null)
 
-  const initials = student.name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
+  useEffect(() => {
+    if (!showNotifications) return undefined
+    const handleMouseDown = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setShowNotifications(false)
+      }
+    }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setShowNotifications(false)
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [showNotifications])
+
+  const safeName = String(student?.name || 'Student').trim() || 'Student'
+  const safeAnnouncements = Array.isArray(announcements) ? announcements : []
+  const initials =
+    safeName
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'ST'
 
   const q = searchQuery.trim().toLowerCase()
   const searchResults = []
@@ -226,7 +249,7 @@ export default function Header({
       </div>
 
       {/* Student Profile + Tutorial + Theme + Notification Bell */}
-      <div className="relative flex items-center gap-2.5 sm:gap-3.5">
+      <div ref={notifRef} className="relative flex items-center gap-2.5 sm:gap-3.5">
         <button
           type="button"
           data-tour="help-trigger"
@@ -268,7 +291,7 @@ export default function Header({
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
             <path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm6-6v-5a6 6 0 1 0-12 0v5l-2 2v1h16v-1l-2-2z" />
           </svg>
-          {announcements.length > 0 && (
+          {safeAnnouncements.length > 0 && (
             <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#ffd41c] ring-2 ring-white dark:ring-[#1e2647]" />
           )}
         </button>
@@ -289,12 +312,12 @@ export default function Header({
               </button>
             </div>
             <div className="space-y-2.5">
-              {announcements.length === 0 ? (
+              {safeAnnouncements.length === 0 ? (
                 <p className="rounded-xl bg-slate-50 p-2.5 text-xs text-slate-500 dark:bg-[#11162b] dark:text-slate-400">
                   No announcements yet.
                 </p>
               ) : (
-                announcements.slice(0, 3).map((item) => (
+                safeAnnouncements.slice(0, 3).map((item) => (
                   <div key={item.id} className="rounded-xl bg-slate-50 p-2.5 dark:bg-[#11162b]">
                     <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{item.title}</p>
                     <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{item.date}</p>

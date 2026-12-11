@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app'
+import { getApp, getApps, initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
@@ -23,9 +23,13 @@ let db = null
 let auth = null
 
 if (isFirebaseConfigured) {
-  app = initializeApp(firebaseConfig)
-  db = getFirestore(app)
-  auth = getAuth(app)
+  try {
+    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
+    db = getFirestore(app)
+    auth = getAuth(app)
+  } catch (err) {
+    console.error('Firebase initialization failed:', err)
+  }
 }
 
 export { app, auth, db }

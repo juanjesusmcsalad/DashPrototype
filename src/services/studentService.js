@@ -100,6 +100,43 @@ export async function saveSchoolConfig(nextConfig) {
   }
 }
 
+function normalizeStudentRecord(raw, fallbackId = '') {
+  const rawStudent = raw?.student && typeof raw.student === 'object' ? raw.student : {}
+  const rawWeekly =
+    raw?.weeklyEngagement && typeof raw.weeklyEngagement === 'object' ? raw.weeklyEngagement : {}
+  const safeName = String(rawStudent.name || DEFAULT_STUDENT_DATA.student.name).trim() || 'Student'
+
+  return {
+    ...DEFAULT_STUDENT_DATA,
+    ...(raw && typeof raw === 'object' ? raw : {}),
+    ...(fallbackId ? { id: fallbackId } : {}),
+    student: {
+      ...DEFAULT_STUDENT_DATA.student,
+      ...rawStudent,
+      ...(fallbackId && !rawStudent.id ? { id: fallbackId } : {}),
+      name: safeName,
+      firstName: rawStudent.firstName || safeName.split(/\s+/)[0] || 'Student',
+    },
+    subjects: Array.isArray(raw?.subjects) ? raw.subjects : DEFAULT_STUDENT_DATA.subjects,
+    weeklyEngagement: {
+      labels: Array.isArray(rawWeekly.labels)
+        ? rawWeekly.labels
+        : DEFAULT_STUDENT_DATA.weeklyEngagement.labels,
+      studyHours: Array.isArray(rawWeekly.studyHours)
+        ? rawWeekly.studyHours
+        : DEFAULT_STUDENT_DATA.weeklyEngagement.studyHours,
+      targetHours: Array.isArray(rawWeekly.targetHours)
+        ? rawWeekly.targetHours
+        : DEFAULT_STUDENT_DATA.weeklyEngagement.targetHours,
+    },
+    recommendations: Array.isArray(raw?.recommendations) ? raw.recommendations : [],
+    tasks: Array.isArray(raw?.tasks) ? raw.tasks : [],
+    attendanceLog: Array.isArray(raw?.attendanceLog) ? raw.attendanceLog : [],
+    announcements: Array.isArray(raw?.announcements) ? raw.announcements : [],
+    schedule: Array.isArray(raw?.schedule) ? raw.schedule : [],
+  }
+}
+
 function mergeStudentWithSchool(record, school, schoolLoaded = false) {
   const schoolAnnouncements = Array.isArray(school?.announcements) ? school.announcements : []
   const schoolNotes = Array.isArray(school?.notes) ? school.notes : []
@@ -238,7 +275,7 @@ export function subscribeToStudentData(studentId, fallbackProfile, onData, onSta
     docRef,
     async (snapshot) => {
       if (snapshot.exists()) {
-        latestStudent = { ...DEFAULT_STUDENT_DATA, ...snapshot.data() }
+        latestStudent = normalizeStudentRecord(snapshot.data(), snapshot.id)
         emitCombined()
         onStatusChange?.({ mode: 'firestore', error: null })
       } else {
@@ -286,7 +323,7 @@ export function subscribeToAllStudents(onStudents, onStatusChange) {
   if (!isFirebaseConfigured || !db) {
     const loadAll = () => {
       const map = readDemoStudentsMap()
-      onStudents(Object.entries(map).map(([id, record]) => ({ id, ...record })))
+      onStudents(Object.entries(map).map(([id, record]) => normalizeStudentRecord(record, id)))
     }
     loadAll()
     onStatusChange?.({ mode: 'demo', error: null })
@@ -298,11 +335,7 @@ export function subscribeToAllStudents(onStudents, onStatusChange) {
   const unsubscribe = onSnapshot(
     colRef,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...DEFAULT_STUDENT_DATA,
-        ...d.data(),
-      }))
+      const list = snapshot.docs.map((d) => normalizeStudentRecord(d.data(), d.id))
       onStudents(list)
       onStatusChange?.({ mode: 'firestore', error: null })
     },
@@ -318,14 +351,10 @@ export function subscribeToAllStudents(onStudents, onStatusChange) {
 export async function refreshAllStudents() {
   if (!isFirebaseConfigured || !db) {
     const map = readDemoStudentsMap()
-    return Object.entries(map).map(([id, record]) => ({ id, ...record }))
+    return Object.entries(map).map(([id, record]) => normalizeStudentRecord(record, id))
   }
   const snapshot = await getDocs(collection(db, 'students'))
-  return snapshot.docs.map((d) => ({
-    id: d.id,
-    ...DEFAULT_STUDENT_DATA,
-    ...d.data(),
-  }))
+  return snapshot.docs.map((d) => normalizeStudentRecord(d.data(), d.id))
 }
 
 /**

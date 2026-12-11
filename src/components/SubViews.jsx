@@ -13,7 +13,11 @@ import SpoilerText from './SpoilerText'
 
 const CARD = 'rounded-2xl border border-slate-100 bg-white shadow-sm dark:border-slate-700/70 dark:bg-[#181e38]'
 
-export function AcademicProgressView({ data, searchQuery }) {
+export function AcademicProgressView({ data, searchQuery, onSaveSubjects }) {
+  const [draftGrades, setDraftGrades] = useState({})
+  const [savingGrades, setSavingGrades] = useState(false)
+  const [savedBanner, setSavedBanner] = useState(false)
+
   const query = searchQuery.trim().toLowerCase()
   const subjects = data.subjects.filter((s) =>
     query
@@ -23,13 +27,53 @@ export function AcademicProgressView({ data, searchQuery }) {
       : true
   )
 
+  const hasDraftChanges = Object.keys(draftGrades).length > 0
+
+  const getDisplayedGrade = (subject) => {
+    if (Object.prototype.hasOwnProperty.call(draftGrades, subject.id)) {
+      const parsed = Number(draftGrades[subject.id])
+      return Number.isNaN(parsed) ? Number(subject.grade || 0) : Math.min(100, Math.max(0, parsed))
+    }
+    return Number(subject.grade || 0)
+  }
+
   const average =
     data.subjects.length > 0
       ? (
-          data.subjects.reduce((sum, s) => sum + Number(s.grade || 0), 0) /
+          data.subjects.reduce((sum, s) => sum + getDisplayedGrade(s), 0) /
           data.subjects.length
         ).toFixed(2)
       : '0.00'
+
+  const handleGradeChange = (subjectId, value) => {
+    setSavedBanner(false)
+    setDraftGrades((prev) => ({ ...prev, [subjectId]: value }))
+  }
+
+  const handleSaveGrades = async (e) => {
+    e.preventDefault()
+    if (!onSaveSubjects) return
+    setSavingGrades(true)
+    try {
+      const nextSubjects = data.subjects.map((subject) => {
+        if (!Object.prototype.hasOwnProperty.call(draftGrades, subject.id)) {
+          return subject
+        }
+        const raw = Number(draftGrades[subject.id])
+        const cleaned =
+          String(draftGrades[subject.id]).trim() === '' || Number.isNaN(raw)
+            ? Number(subject.grade || 0)
+            : Math.min(100, Math.max(0, raw))
+        return { ...subject, grade: cleaned }
+      })
+      await onSaveSubjects(nextSubjects)
+      setDraftGrades({})
+      setSavedBanner(true)
+      setTimeout(() => setSavedBanner(false), 2500)
+    } finally {
+      setSavingGrades(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -42,7 +86,7 @@ export function AcademicProgressView({ data, searchQuery }) {
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Track official subject grades, completion progress, and print your summary report.
+            Track and update your subject grades, monitor progress, and print your summary report.
           </p>
         </div>
 
@@ -62,43 +106,85 @@ export function AcademicProgressView({ data, searchQuery }) {
         <SubjectBarChart subjects={data.subjects} />
       </div>
 
-      <div className={`${CARD} overflow-hidden`}>
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-700/70">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Enrolled Subjects</h2>
-          <span className="text-[11px] text-slate-400">Official grades updated by Administrator</span>
+      <form onSubmit={handleSaveGrades} className={`${CARD} overflow-hidden`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4 dark:border-slate-700/70">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Enrolled Subjects</h2>
+            <span className="text-[11px] text-slate-400">
+              Update any grade below and click Save Grades
+            </span>
+          </div>
+          {onSaveSubjects && (
+            <div className="flex items-center gap-2">
+              {savedBanner && (
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  Saved!
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={savingGrades || !hasDraftChanges}
+                className="rounded-xl bg-[#ffd41c] px-4 py-1.5 text-xs font-bold text-[#232b66] shadow-sm transition hover:brightness-95 disabled:opacity-50"
+              >
+                {savingGrades ? 'Saving...' : 'Save Grades'}
+              </button>
+            </div>
+          )}
         </div>
         <div className="divide-y divide-slate-100 dark:divide-slate-700/60">
-          {subjects.map((subject) => (
-            <div
-              key={subject.id}
-              className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5"
-            >
-              <div>
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{subject.name}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{subject.teacher}</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="hidden w-28 sm:block">
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700">
-                    <div
-                      className="h-full rounded-full bg-[#35408e] dark:bg-[#ffd41c]"
-                      style={{ width: `${Math.min(100, Math.max(0, Number(subject.grade || 0)))}%` }}
-                    />
-                  </div>
+          {subjects.map((subject) => {
+            const pct = getDisplayedGrade(subject)
+            const inputVal = Object.prototype.hasOwnProperty.call(draftGrades, subject.id)
+              ? draftGrades[subject.id]
+              : String(subject.grade ?? 0)
+            return (
+              <div
+                key={subject.id}
+                className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{subject.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{subject.teacher}</p>
                 </div>
-                <span className="rounded-lg bg-[#eef0fb] px-3 py-1 text-xs font-bold text-[#35408e] dark:bg-[#232b52] dark:text-[#ffd41c]">
-                  {subject.grade}%
-                </span>
+                <div className="flex items-center gap-3">
+                  <div className="hidden w-28 sm:block">
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700">
+                      <div
+                        className="h-full rounded-full bg-[#35408e] transition-all duration-200 dark:bg-[#ffd41c]"
+                        style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                      />
+                    </div>
+                  </div>
+                  {onSaveSubjects ? (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        aria-label={`${subject.name} grade`}
+                        value={inputVal}
+                        onChange={(e) => handleGradeChange(subject.id, e.target.value)}
+                        className="w-18 rounded-lg border border-slate-200 bg-[#f5f6fb] px-2 py-1 text-center text-xs font-bold text-[#35408e] outline-none focus:border-[#35408e] dark:border-slate-700 dark:bg-[#11162b] dark:text-[#ffd41c] dark:focus:border-[#ffd41c]"
+                      />
+                      <span className="text-xs font-bold text-slate-400">%</span>
+                    </div>
+                  ) : (
+                    <span className="rounded-lg bg-[#eef0fb] px-3 py-1 text-xs font-bold text-[#35408e] dark:bg-[#232b52] dark:text-[#ffd41c]">
+                      {subject.grade}%
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
-      </div>
+      </form>
     </div>
   )
 }
 
-export function TasksView({ data, searchQuery, onToggleTask, onAddTask }) {
+export function TasksView({ data, searchQuery, onToggleTask, onAddTask, onDeleteTask }) {
   const [filter, setFilter] = useState('all')
   const [title, setTitle] = useState('')
   const [subject, setSubject] = useState(data.subjects[0]?.shortName || 'Research')
@@ -204,11 +290,11 @@ export function TasksView({ data, searchQuery, onToggleTask, onAddTask }) {
           </p>
         ) : (
           filteredTasks.map((task) => (
-            <label
+            <div
               key={task.id}
-              className="flex cursor-pointer items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-[#eef0fb]/50 dark:hover:bg-white/5"
+              className="flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-[#eef0fb]/50 dark:hover:bg-white/5"
             >
-              <div className="flex items-center gap-3">
+              <label className="flex flex-1 cursor-pointer items-center gap-3">
                 <input
                   type="checkbox"
                   checked={task.completed}
@@ -230,17 +316,30 @@ export function TasksView({ data, searchQuery, onToggleTask, onAddTask }) {
                     {!task.dueDate || task.dueDate === 'No due date' ? 'No due date' : `Due ${task.dueDate}`}
                   </p>
                 </div>
+              </label>
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    task.completed
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                  }`}
+                >
+                  {task.completed ? 'Done' : 'Pending'}
+                </span>
+                {onDeleteTask && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteTask(task.id)}
+                    aria-label={`Delete task ${task.title}`}
+                    title="Delete task"
+                    className="rounded-lg px-2 py-1 text-xs font-bold text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-300"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  task.completed
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                }`}
-              >
-                {task.completed ? 'Done' : 'Pending'}
-              </span>
-            </label>
+            </div>
           ))
         )}
       </div>
@@ -328,7 +427,12 @@ export function PerformanceInsightsView({ data }) {
   )
 }
 
-export function EngagementAnalyticsView({ data, onLogStudyHours, onMarkAttendance }) {
+export function EngagementAnalyticsView({
+  data,
+  onLogStudyHours,
+  onResetStudyDay,
+  onMarkAttendance,
+}) {
   const [dayIndex, setDayIndex] = useState(0)
   const [hours, setHours] = useState('1.0')
   const todayKey = getLocalDateKey()
@@ -520,6 +624,15 @@ export function EngagementAnalyticsView({ data, onLogStudyHours, onMarkAttendanc
         >
           Add Study Hours
         </button>
+        {onResetStudyDay && (
+          <button
+            type="button"
+            onClick={() => onResetStudyDay(Number(dayIndex))}
+            className="w-full rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 sm:w-auto sm:py-1.5 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+          >
+            Reset Day
+          </button>
+        )}
       </form>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

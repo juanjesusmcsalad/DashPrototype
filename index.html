@@ -5,9 +5,46 @@
     <link rel="icon" type="image/png" href="/models/nu-logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trackable Dash — NU MOA CT Senior High</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    />
+    <script>
+      try {
+        if (localStorage.getItem('dashprototype_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.style.backgroundColor = '#0f1326';
+        } else {
+          document.documentElement.style.backgroundColor = '#f5f6fb';
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <script>
+      window.__handleRootScriptError = function () {
+        var root = document.getElementById('root');
+        if (!root || root.hasChildNodes()) return;
+        var dark = false;
+        try {
+          dark = localStorage.getItem('dashprototype_theme') === 'dark';
+        } catch {}
+        root.innerHTML =
+          '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif;background:' +
+          (dark ? '#0f1326;color:#f1f5f9' : '#f5f6fb;color:#0f172a') +
+          '">' +
+          '<div style="max-width:380px;width:100%;padding:24px;border-radius:20px;text-align:center;background:' +
+          (dark ? '#181e38;border:1px solid #334155' : '#ffffff;border:1px solid #e2e8f0') +
+          '">' +
+          '<p style="font-size:16px;font-weight:700;margin:0 0 8px">Page Load Interrupted</p>' +
+          '<p style="font-size:12px;opacity:0.75;margin:0 0 16px">Rapid refresh aborted a script before it finished loading.</p>' +
+          '<button onclick="window.location.reload()" style="background:#ffd41c;color:#232b66;border:none;border-radius:9999px;padding:10px 20px;font-size:12px;font-weight:700;cursor:pointer">Reload Portal</button>' +
+          '</div></div>';
+      };
+    </script>
+    <script type="module" src="/src/main.jsx" onerror="window.__handleRootScriptError()"></script>
   </body>
 </html>

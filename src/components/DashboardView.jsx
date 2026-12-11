@@ -122,7 +122,7 @@ export default function DashboardView({ data, searchQuery, onNavigate, onMarkAtt
                     onClick={() => onNavigate('academic-progress')}
                     className="mt-3 rounded-full bg-gradient-to-r from-[#424fa6] to-[#20275e] px-5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:from-[#35408e] hover:to-[#151b45] hover:shadow"
                   >
-                    View
+                    View Grades
                   </button>
                 </div>
 
@@ -146,7 +146,7 @@ export default function DashboardView({ data, searchQuery, onNavigate, onMarkAtt
                     onClick={() => onNavigate('engagement-analytics')}
                     className="mt-3 rounded-full bg-gradient-to-r from-[#424fa6] to-[#20275e] px-5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:from-[#35408e] hover:to-[#151b45] hover:shadow"
                   >
-                    View
+                    Check Engagement
                   </button>
                 </div>
 

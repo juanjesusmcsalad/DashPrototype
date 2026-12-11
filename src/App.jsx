@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
-import AdminDashboardView from './components/AdminDashboardView'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import AuthView from './components/AuthView'
 import DashboardView from './components/DashboardView'
 import Header from './components/Header'
 import QuickstartModal from './components/QuickstartModal'
 import Sidebar from './components/Sidebar'
+
+const AdminDashboardView = lazy(() => import('./components/AdminDashboardView'))
 import {
   AcademicProgressView,
   AnnouncementsView,
@@ -54,6 +55,7 @@ const STUDENT_TAB_ORDER = [
 export default function App() {
   const [currentUser, setCurrentUser] = useState(undefined) // undefined = checking auth
   const [data, setData] = useState(DEFAULT_STUDENT_DATA)
+  const [loadedStudentUid, setLoadedStudentUid] = useState(null)
   const [activeTab, setActiveTabState] = useState('dashboard')
   const [tabDirection, setTabDirection] = useState('forward')
   const [searchQuery, setSearchQuery] = useState('')
@@ -100,10 +102,14 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUser || currentUser.role === 'admin') return undefined
+    const uid = currentUser.uid
     const unsubscribe = subscribeToStudentData(
-      currentUser.uid,
+      uid,
       currentUser,
-      setData,
+      (nextData) => {
+        setData(nextData)
+        setLoadedStudentUid(uid)
+      },
       setSyncStatus
     )
     return () => unsubscribe()
@@ -133,12 +139,51 @@ export default function App() {
     }
   }
 
+  const handleDeleteTask = async (taskId) => {
+    if (!currentUser) return
+    const updatedTasks = data.tasks.filter((task) => task.id !== taskId)
+    setData((prev) => ({ ...prev, tasks: updatedTasks }))
+    try {
+      await updateStudentFields(currentUser.uid, { tasks: updatedTasks })
+    } catch (err) {
+      setSyncStatus((prev) => ({ ...prev, error: err.message }))
+    }
+  }
+
+  const handleSaveSubjects = async (updatedSubjects) => {
+    if (!currentUser) return
+    setData((prev) => ({ ...prev, subjects: updatedSubjects }))
+    try {
+      await updateStudentFields(currentUser.uid, { subjects: updatedSubjects })
+    } catch (err) {
+      setSyncStatus((prev) => ({ ...prev, error: err.message }))
+    }
+  }
+
   const handleLogStudyHours = async (dayIndex, hoursToAdd) => {
     if (!currentUser) return
     const baseEngagement = data.weeklyEngagement || DEFAULT_STUDENT_DATA.weeklyEngagement
     const currentHours = [...(baseEngagement.studyHours || [0, 0, 0, 0, 0, 0, 0])]
     const nextVal = Number((Number(currentHours[dayIndex] || 0) + Number(hoursToAdd || 0)).toFixed(1))
     currentHours[dayIndex] = Math.min(16, Math.max(0, nextVal))
+    const updatedEngagement = {
+      labels: baseEngagement.labels || DEFAULT_STUDENT_DATA.weeklyEngagement.labels,
+      targetHours: baseEngagement.targetHours || DEFAULT_STUDENT_DATA.weeklyEngagement.targetHours,
+      studyHours: currentHours,
+    }
+    setData((prev) => ({ ...prev, weeklyEngagement: updatedEngagement }))
+    try {
+      await updateStudentFields(currentUser.uid, { weeklyEngagement: updatedEngagement })
+    } catch (err) {
+      setSyncStatus((prev) => ({ ...prev, error: err.message }))
+    }
+  }
+
+  const handleResetStudyDay = async (dayIndex) => {
+    if (!currentUser) return
+    const baseEngagement = data.weeklyEngagement || DEFAULT_STUDENT_DATA.weeklyEngagement
+    const currentHours = [...(baseEngagement.studyHours || [0, 0, 0, 0, 0, 0, 0])]
+    currentHours[dayIndex] = 0
     const updatedEngagement = {
       labels: baseEngagement.labels || DEFAULT_STUDENT_DATA.weeklyEngagement.labels,
       targetHours: baseEngagement.targetHours || DEFAULT_STUDENT_DATA.weeklyEngagement.targetHours,
@@ -203,13 +248,21 @@ export default function App() {
   if (currentUser.role === 'admin') {
     return (
       <>
-        <AdminDashboardView
-          currentUser={currentUser}
-          onLogout={handleLogout}
-          onOpenTutorial={() => setManualTutorialOpen(true)}
-          darkMode={darkMode}
-          onToggleDarkMode={toggleDarkMode}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#f5f6fb] text-sm font-semibold text-[#35408e] dark:bg-[#0f1326] dark:text-[#ffd41c]">
+              Loading administrator portal...
+            </div>
+          }
+        >
+          <AdminDashboardView
+            currentUser={currentUser}
+            onLogout={handleLogout}
+            onOpenTutorial={() => setManualTutorialOpen(true)}
+            darkMode={darkMode}
+            onToggleDarkMode={toggleDarkMode}
+          />
+        </Suspense>
         <QuickstartModal
           key={isTutorialOpen ? 'admin-tour-open' : 'admin-tour-closed'}
           isOpen={isTutorialOpen}
@@ -221,13 +274,43 @@ export default function App() {
     )
   }
 
+  const isStudentLoading = loadedStudentUid !== currentUser.uid
+
+  const renderStudentSkeleton = () => (
+    <div className="flex flex-col gap-3.5 xl:h-full xl:min-h-0" aria-busy="true" aria-label="Loading dashboard">
+      <div className="h-28 shrink-0 animate-pulse rounded-3xl bg-slate-200/80 dark:bg-[#1e2647]" />
+      <div className="grid grid-cols-1 gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-12">
+        <div className="flex flex-col gap-3.5 xl:col-span-8">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="h-20 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+            <div className="h-20 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+            <div className="h-20 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+          </div>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="h-28 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+            <div className="h-28 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+          </div>
+          <div className="h-56 animate-pulse rounded-2xl bg-slate-200/80 xl:flex-1 dark:bg-[#1e2647]" />
+        </div>
+        <div className="flex flex-col gap-3.5 xl:col-span-4">
+          <div className="h-52 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+          <div className="h-44 animate-pulse rounded-2xl bg-slate-200/80 xl:flex-1 dark:bg-[#1e2647]" />
+        </div>
+      </div>
+    </div>
+  )
+
   const renderContent = () => {
+    if (isStudentLoading) {
+      return renderStudentSkeleton()
+    }
     switch (activeTab) {
       case 'academic-progress':
         return (
           <AcademicProgressView
             data={data}
             searchQuery={searchQuery}
+            onSaveSubjects={handleSaveSubjects}
           />
         )
       case 'tasks':
@@ -237,6 +320,7 @@ export default function App() {
             searchQuery={searchQuery}
             onToggleTask={handleToggleTask}
             onAddTask={handleAddTask}
+            onDeleteTask={handleDeleteTask}
           />
         )
       case 'performance-insights':
@@ -246,6 +330,7 @@ export default function App() {
           <EngagementAnalyticsView
             data={data}
             onLogStudyHours={handleLogStudyHours}
+            onResetStudyDay={handleResetStudyDay}
             onMarkAttendance={handleMarkAttendance}
           />
         )

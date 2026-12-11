@@ -39,64 +39,17 @@ export function isAdminAccount(account) {
   return account.role === 'admin' || ADMIN_EMAILS.includes(cleanEmail)
 }
 
-const DEFAULT_DEMO_USERS = [
-  {
-    uid: 'admin-johann',
-    name: 'Johann Paul Reblando',
-    email: 'johannpaulreblando@gmail.com',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-  {
-    uid: 'admin-paul',
-    name: 'Paul Vincent Laguardia',
-    email: 'paulvincentlaguardia@gmail.com',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-  {
-    uid: 'admin-daniel',
-    name: 'Daniel',
-    email: 'danielvn2012@gmail.com',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-  {
-    uid: 'admin-carlos',
-    name: 'Carlos Louie Conde',
-    email: 'carloslouieconde@gmail.com',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-  {
-    uid: 'admin-raeven',
-    name: 'Raeven Vega',
-    email: 'raevenvega965@gmail.com',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-  {
-    uid: 'admin-nathan',
-    name: 'Nathan Leo',
-    email: 'nathanleodl@gmail.com',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-  {
-    uid: 'admin-jmlyn',
-    name: 'Jmlyn Insong',
-    email: 'jmlyninsong10@gmail.com',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-  {
-    uid: 'admin-jjgoboy',
-    name: 'JJ Goboy',
-    email: 'jjgoboy@nu-moa.edu.ph',
-    password: 'Fortnite2025.12.20-17.39.08.06.DVR',
-    role: 'admin',
-  },
-]
+const DEFAULT_DEMO_USERS = import.meta.env.DEV
+  ? [
+      {
+        uid: 'demo-admin',
+        name: 'Demo Administrator',
+        email: 'admin@demo.local',
+        password: 'demo-password',
+        role: 'admin',
+      },
+    ]
+  : []
 
 function readDemoUsers() {
   try {
@@ -231,14 +184,31 @@ export function subscribeToAuthState(callback) {
     return () => window.removeEventListener('dashprototype-auth-changed', emitDemo)
   }
 
-  return onAuthStateChanged(auth, async (firebaseUser) => {
-    if (!firebaseUser) {
-      callback(null)
-      return
+  let cancelled = false
+  const unsubscribe = onAuthStateChanged(
+    auth,
+    async (firebaseUser) => {
+      if (cancelled) return
+      if (!firebaseUser) {
+        callback(null)
+        return
+      }
+      try {
+        const profile = await resolveFirebaseUserProfile(firebaseUser)
+        if (!cancelled) callback(profile)
+      } catch {
+        if (!cancelled) callback(null)
+      }
+    },
+    () => {
+      if (!cancelled) callback(null)
     }
-    const profile = await resolveFirebaseUserProfile(firebaseUser)
-    callback(profile)
-  })
+  )
+
+  return () => {
+    cancelled = true
+    unsubscribe()
+  }
 }
 
 export function subscribeToAllUserAccounts(callback) {

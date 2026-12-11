@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { isFirebaseConfigured } from '../firebase'
-import { signInWithRole, signUpStudent } from '../services/authService'
+import {
+  sendPasswordResetForEmail,
+  signInWithRole,
+  signUpStudent,
+} from '../services/authService'
 import ThemeToggle from './ThemeToggle'
 
 const AUTH_MODES = ['signin', 'signup', 'admin']
@@ -11,9 +15,12 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [staySignedIn, setStaySignedIn] = useState(true)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   const switchMode = (nextMode) => {
     if (nextMode !== mode) {
@@ -23,12 +30,33 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
     }
     setMode(nextMode)
     setError('')
+    setNotice('')
     setPassword('')
+  }
+
+  const handleForgotPassword = async () => {
+    setError('')
+    setNotice('')
+    const clean = email.trim()
+    if (!clean) {
+      setError('Enter your email address above first, then click Forgot password.')
+      return
+    }
+    setResetting(true)
+    try {
+      await sendPasswordResetForEmail(clean)
+      setNotice(`Password reset email sent to ${clean}. Check your inbox or spam folder.`)
+    } catch (err) {
+      setError(err.message || 'Could not send password reset email.')
+    } finally {
+      setResetting(false)
+    }
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setNotice('')
     setLoading(true)
 
     try {
@@ -133,15 +161,11 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
             </div>
 
             <div className="flex items-center gap-2">
-              <span
-                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                  isFirebaseConfigured
-                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-700'
-                    : 'bg-[#ffd41c]/25 text-[#35408e] ring-1 ring-[#ffd41c] dark:bg-[#ffd41c]/15 dark:text-[#ffd41c]'
-                }`}
-              >
-                {isFirebaseConfigured ? 'Firebase Auth' : 'Demo Auth Mode'}
-              </span>
+              {!isFirebaseConfigured && (
+                <span className="rounded-full bg-[#ffd41c]/25 px-2.5 py-1 text-[11px] font-semibold text-[#35408e] ring-1 ring-[#ffd41c] dark:bg-[#ffd41c]/15 dark:text-[#ffd41c]">
+                  Local Preview Mode
+                </span>
+              )}
               <ThemeToggle darkMode={darkMode} onToggle={onToggleDarkMode} />
             </div>
           </div>
@@ -173,6 +197,12 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
             </div>
           )}
 
+          {notice && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+              {notice}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'signup' && (
               <div>
@@ -184,7 +214,7 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Mateo Armendáriz De la Fuente"
+                  placeholder="e.g. Juan Dela Cruz"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#35408e] focus:ring-2 focus:ring-[#35408e]/15 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
                 />
               </div>
@@ -201,26 +231,48 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={
                   mode === 'admin'
-                    ? 'admin@gmail.com'
-                    : 'student@gmail.com'
+                    ? 'admin@nu-moa.edu.ph'
+                    : 'student@nu-moa.edu.ph'
                 }
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#35408e] focus:ring-2 focus:ring-[#35408e]/15 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#35408e] focus:ring-2 focus:ring-[#35408e]/15 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
-              />
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Password
+                </label>
+                {mode !== 'signup' && isFirebaseConfigured && (
+                  <button
+                    type="button"
+                    disabled={resetting}
+                    onClick={handleForgotPassword}
+                    className="text-[11px] font-semibold text-[#35408e] hover:underline disabled:opacity-50 dark:text-[#ffd41c]"
+                  >
+                    {resetting ? 'Sending...' : 'Forgot password?'}
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pr-14 pl-3.5 text-sm outline-none focus:border-[#35408e] focus:ring-2 focus:ring-[#35408e]/15 dark:border-slate-700 dark:bg-[#11162b] dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-100"
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
             </div>
 
             <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-xs dark:border-slate-700/80 dark:bg-[#11162b]/70">
@@ -256,6 +308,14 @@ export default function AuthView({ darkMode, onToggleDarkMode }) {
                     : 'Sign In'}
             </button>
           </form>
+
+          <p className="mt-5 border-t border-slate-100 pt-3.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
+            <strong className="font-semibold text-slate-700 dark:text-slate-200">
+              NU MOA CT Senior High
+            </strong>{' '}
+            • Academic records are visible only to you and authorized class administrators. Need
+            help? Contact your class adviser.
+          </p>
           </div>
         </div>
       </div>

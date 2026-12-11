@@ -81,8 +81,14 @@ export function SubjectBarChart({ subjects, className = 'h-64 w-full' }) {
     },
   }
 
+  const summary = subjects.map((s) => `${s.shortName} ${s.grade}%`).join(', ')
+
   return (
-    <div className={className}>
+    <div
+      className={className}
+      role="img"
+      aria-label={`Grades by subject bar chart: ${summary || 'No subjects'}`}
+    >
       <Bar data={data} options={options} />
     </div>
   )
@@ -135,7 +141,11 @@ export function WeeklyEngagementBarChart({ weeklyEngagement }) {
   }
 
   return (
-    <div className="h-64 w-full">
+    <div
+      className="h-64 w-full"
+      role="img"
+      aria-label="Weekly study hours versus target hours bar chart"
+    >
       <Bar data={data} options={options} />
     </div>
   )
@@ -179,7 +189,11 @@ export function TaskCompletionDoughnut({ completedCount, pendingCount }) {
   }
 
   return (
-    <div className="h-56 w-full">
+    <div
+      className="h-56 w-full"
+      role="img"
+      aria-label={`Task completion chart: ${completedCount} completed, ${pendingCount} pending`}
+    >
       <Doughnut data={data} options={options} />
     </div>
   )

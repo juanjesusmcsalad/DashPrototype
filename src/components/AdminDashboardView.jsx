@@ -20,6 +20,7 @@ import {
 import { buildAttendanceUpdate, formatTaskDueDate } from '../utils/academicHelpers'
 import AdminStudentEditor from './AdminStudentEditor'
 import { SubjectBarChart } from './Charts'
+import ConfirmModal from './ConfirmModal'
 import Sidebar from './Sidebar'
 import SpoilerText from './SpoilerText'
 import ThemeToggle from './ThemeToggle'
@@ -83,6 +84,7 @@ export default function AdminDashboardView({
     setActiveTabState(nextTab)
   }
   const [students, setStudents] = useState([])
+  const [studentsLoaded, setStudentsLoaded] = useState(false)
   const [accounts, setAccounts] = useState([])
   const [schoolConfig, setSchoolConfig] = useState(() => readSchoolConfig())
   const [selectedId, setSelectedId] = useState('')
@@ -106,10 +108,12 @@ export default function AdminDashboardView({
   const [announcementBody, setAnnouncementBody] = useState('')
   const [sharedNoteText, setSharedNoteText] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
+  const [confirmState, setConfirmState] = useState(null)
 
   useEffect(() => {
     const unsubStudents = subscribeToAllStudents((list) => {
       setStudents(list)
+      setStudentsLoaded(true)
       setSelectedId((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0]?.id || ''))
     }, setSyncStatus)
 
@@ -366,9 +370,6 @@ export default function AdminDashboardView({
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
-      await Promise.all(
-        students.map((entry) => updateStudentFields(entry.id, { schedule: nextSchedule }))
-      )
     }, `Added ${schedSubject} (${schedDay}) to the class schedule.`)
   }
 
@@ -378,9 +379,6 @@ export default function AdminDashboardView({
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
-      await Promise.all(
-        students.map((entry) => updateStudentFields(entry.id, { schedule: nextSlots }))
-      )
     }, 'Removed schedule entry.')
   }
 
@@ -389,9 +387,6 @@ export default function AdminDashboardView({
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
-      await Promise.all(
-        students.map((entry) => updateStudentFields(entry.id, { schedule: [] }))
-      )
     }, 'Cleared class schedule.')
   }
 
@@ -419,13 +414,6 @@ export default function AdminDashboardView({
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
-      await Promise.all(
-        students.map((entry) =>
-          updateStudentFields(entry.id, {
-            announcements: [newAnn, ...(entry.announcements || [])],
-          })
-        )
-      )
       setAnnouncementTitle('')
       setAnnouncementBody('')
     }, 'Announcement published to all students!')
@@ -437,13 +425,6 @@ export default function AdminDashboardView({
     await runAdminAction(async () => {
       await saveSchoolConfig(nextSchool)
       setSchoolConfig(nextSchool)
-      await Promise.all(
-        students.map((entry) =>
-          updateStudentFields(entry.id, {
-            announcements: (entry.announcements || []).filter((a) => a.id !== annId),
-          })
-        )
-      )
     }, 'Announcement removed.')
   }
 
@@ -470,39 +451,47 @@ export default function AdminDashboardView({
     )
   }
 
-  const handleDeleteAccount = async (acc) => {
+  const handleDeleteAccount = (acc) => {
     if (!acc || acc.uid === currentUser.uid) return
     if (isAdminAccount(acc)) {
       setSaveMessage('Error: Administrator accounts cannot be deleted.')
       return
     }
-    const confirmed = window.confirm(
-      `Delete account for ${acc.name} (${acc.email})? This removes their profile and student records from the portal.`
-    )
-    if (!confirmed) return
-    await runAdminAction(async () => {
-      await deleteUserAccount(acc.uid)
-      setAccounts((prev) => prev.filter((a) => a.uid !== acc.uid))
-      setStudents((prev) => prev.filter((s) => s.id !== acc.uid))
-    }, `Deleted account for ${acc.name}.`)
+    setConfirmState({
+      title: `Delete ${acc.name}?`,
+      message: `This removes ${acc.name} (${acc.email}) and their student records from the portal.`,
+      confirmLabel: 'Delete Account',
+      onConfirm: async () => {
+        setConfirmState(null)
+        await runAdminAction(async () => {
+          await deleteUserAccount(acc.uid)
+          setAccounts((prev) => prev.filter((a) => a.uid !== acc.uid))
+          setStudents((prev) => prev.filter((s) => s.id !== acc.uid))
+        }, `Deleted account for ${acc.name}.`)
+      },
+    })
   }
 
-  const handleDeleteStudentRecord = async (entry) => {
+  const handleDeleteStudentRecord = (entry) => {
     if (!entry?.id) return
     if (isAdminAccount(entry.student)) {
       setSaveMessage('Error: Administrator accounts cannot be deleted.')
       return
     }
     const label = entry.student?.name || entry.student?.email || entry.id
-    const confirmed = window.confirm(
-      `Delete student "${label}"? This removes their student record and portal account.`
-    )
-    if (!confirmed) return
-    await runAdminAction(async () => {
-      await deleteUserAccount(entry.id)
-      setStudents((prev) => prev.filter((s) => s.id !== entry.id))
-      setAccounts((prev) => prev.filter((a) => a.uid !== entry.id))
-    }, `Deleted student record for ${label}.`)
+    setConfirmState({
+      title: `Delete ${label}?`,
+      message: `This removes ${label}'s student record and portal account.`,
+      confirmLabel: 'Delete Student',
+      onConfirm: async () => {
+        setConfirmState(null)
+        await runAdminAction(async () => {
+          await deleteUserAccount(entry.id)
+          setStudents((prev) => prev.filter((s) => s.id !== entry.id))
+          setAccounts((prev) => prev.filter((a) => a.uid !== entry.id))
+        }, `Deleted student record for ${label}.`)
+      },
+    })
   }
 
   const handleRefreshAccounts = async () => {
@@ -1334,22 +1323,33 @@ export default function AdminDashboardView({
             </section>
 
             <div data-tour="admin-kpis" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div className={`${CARD} p-5`}>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Registered Students</p>
-                <p className="mt-1 text-2xl font-bold text-[#35408e] dark:text-[#ffd41c]">{students.length}</p>
-              </div>
-              <div className="rounded-2xl border-2 border-[#35408e] bg-white p-5 shadow-sm dark:border-[#ffd41c] dark:bg-[#181e38]">
-                <p className="text-xs text-slate-500 dark:text-slate-400">Overall Grade Average</p>
-                <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{overallAvg}</p>
-              </div>
-              <div className="rounded-2xl border border-[#ffd41c] bg-[#fff9dc] p-5 shadow-sm dark:border-[#ffd41c]/60 dark:bg-[#272318]">
-                <p className="text-xs text-[#35408e] dark:text-[#ffd41c]">Average Attendance</p>
-                <p className="mt-1 text-2xl font-bold text-[#35408e] dark:text-[#ffd41c]">{avgAttendance}%</p>
-              </div>
-              <div className={`${CARD} p-5`}>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Total Accounts</p>
-                <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{accounts.length}</p>
-              </div>
+              {!studentsLoaded ? (
+                <>
+                  <div className="h-24 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+                  <div className="h-24 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+                  <div className="h-24 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+                  <div className="h-24 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-[#1e2647]" />
+                </>
+              ) : (
+                <>
+                  <div className={`${CARD} p-5`}>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Registered Students</p>
+                    <p className="mt-1 text-2xl font-bold text-[#35408e] dark:text-[#ffd41c]">{students.length}</p>
+                  </div>
+                  <div className="rounded-2xl border-2 border-[#35408e] bg-white p-5 shadow-sm dark:border-[#ffd41c] dark:bg-[#181e38]">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Overall Grade Average</p>
+                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{overallAvg}</p>
+                  </div>
+                  <div className="rounded-2xl border border-[#ffd41c] bg-[#fff9dc] p-5 shadow-sm dark:border-[#ffd41c]/60 dark:bg-[#272318]">
+                    <p className="text-xs text-[#35408e] dark:text-[#ffd41c]">Average Attendance</p>
+                    <p className="mt-1 text-2xl font-bold text-[#35408e] dark:text-[#ffd41c]">{avgAttendance}%</p>
+                  </div>
+                  <div className={`${CARD} p-5`}>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Total Accounts</p>
+                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{accounts.length}</p>
+                  </div>
+                </>
+              )}
             </div>
 
             <section className={`${CARD} p-5`}>
@@ -1365,7 +1365,9 @@ export default function AdminDashboardView({
                   Manage students
                 </button>
               </div>
-              {selectedStudent ? (
+              {!studentsLoaded ? (
+                <div className="h-64 animate-pulse rounded-xl bg-slate-200/80 dark:bg-[#1e2647]" />
+              ) : selectedStudent ? (
                 <SubjectBarChart subjects={selectedStudent.subjects || []} />
               ) : (
                 <p className="flex h-64 items-center justify-center text-xs text-slate-500 dark:text-slate-400">
@@ -1643,6 +1645,15 @@ export default function AdminDashboardView({
           </div>
         </main>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Confirm'}
+        onConfirm={confirmState?.onConfirm}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   )
 }

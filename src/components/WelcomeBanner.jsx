@@ -1,4 +1,10 @@
-export default function WelcomeBanner({ firstName, displayDate }) {
+export default function WelcomeBanner({ firstName }) {
+  const todayLabel = new Date().toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
+
   return (
     <section className="relative shrink-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#4f5ec4] via-[#35408e] to-[#171d4b] px-5 py-3.5 text-white shadow-lg shadow-[#1b225c]/25 ring-1 ring-white/10 sm:px-7 sm:py-4">
       {/* Soft ambient background shapes */}
@@ -7,12 +13,12 @@ export default function WelcomeBanner({ firstName, displayDate }) {
 
       <div className="relative z-10 flex items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0 max-w-md">
-          <p className="text-[11px] font-semibold text-[#ffd41c] sm:text-xs">{displayDate}</p>
+          <p className="text-[11px] font-semibold text-[#ffd41c] sm:text-xs">{todayLabel}</p>
           <h1 className="mt-1 text-xl font-bold tracking-tight sm:mt-1.5 sm:text-2xl">
             Welcome back, {firstName}!
           </h1>
           <p className="mt-0.5 text-xs text-white/85 sm:text-sm">
-            Always stay updated in your student progress in one place.
+            Track your grades, daily attendance, and upcoming deadlines at a glance.
           </p>
         </div>
 
